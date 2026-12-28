@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Опаринский край в прессе (1895–2023) — цифровой архив</title>
+  <link rel="stylesheet" href="assets/archive.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Опаринский край в прессе</strong>
+        <span>1895–2023 · из фондов Яндекс Архива</span>
+      </a>
+      <div class="nav-links">
+        <a href="research/index.html">Аналитические разборы</a>
+        <a href="admin.html" title="Онлайн-редактор разметки и текстов">✎ Редактор</a>
+        <a href="https://obmenok.github.io/">← Все вятские газеты</a>
+        <button class="btn-tool" onclick="bumpFont(-1)" title="Уменьшить шрифт">A−</button>
+        <button class="btn-tool" onclick="bumpFont(1)" title="Увеличить шрифт">A+</button>
+        <button class="btn-tool" onclick="toggleTheme()" title="Светлая / тёмная тема">Тема</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <div class="kicker">Краеведческий архив периодики и историко-экономические разборы</div>
+      <h1>Опаринский край в прессе (1895–2023)</h1>
+      <p>Подборка статей, заметок, телеграмм, указов, фотографий и статистических сводок о станции Опарино и Опаринском районе из центральных, региональных и дореволюционных газет, дополненная тематическими исследованиями.</p>
+      <div class="stats-bar" id="stats-bar">Загрузка каталога...</div>
+    </section>
+
+    <div class="mode-tabs" id="mode-tabs">
+      <button class="mode-tab active" data-mode="articles">Выделенные заметки <span class="cnt" id="cnt-articles"></span></button>
+      <button class="mode-tab" data-mode="sheets">Все полосы архива <span class="cnt" id="cnt-sheets"></span></button>
+      <button class="mode-tab" data-mode="pubs">По газетам <span class="cnt" id="cnt-pubs"></span></button>
+      <button class="mode-tab" data-mode="years">По годам <span class="cnt" id="cnt-years"></span></button>
+      <button class="mode-tab" data-mode="research">Аналитические разборы <span class="cnt" id="cnt-research"></span></button>
+    </div>
+
+    <section class="filters-panel" id="filters-panel">
+      <div class="search-row">
+        <input id="q-input" class="search-input" type="search" placeholder="Поиск по заголовкам, текстам заметок, сниппетам, темам, газетам...">
+        <select id="era-select" class="filter-select">
+          <option value="">Все эпохи (1895–2023)</option>
+          <option value="1895-1917">1895–1917 · Дореволюционный</option>
+          <option value="1918-1928">1918–1928 · Раннесоветский</option>
+          <option value="1929-1936">1929–1936 · Северный край</option>
+          <option value="1937-1940">1937–1940 · Архангельская обл.</option>
+          <option value="1941-1945">1941–1945 · Война / Кировская обл.</option>
+          <option value="1946-2023">1946–2023 · Послевоенный и поздний</option>
+        </select>
+        <select id="pub-select" class="filter-select">
+          <option value="">Все газеты</option>
+        </select>
+        <select id="sort-select" class="filter-select">
+          <option value="extracted_first">Сначала выделенные</option>
+          <option value="date_asc">Сначала старые</option>
+          <option value="date_desc">Сначала новые</option>
+        </select>
+        <button class="btn-tool" id="btn-reset">Сбросить</button>
+      </div>
+      <div class="pill-row" id="kind-pills">
+        <button class="pill active" data-kind="">Все типы</button>
+        <button class="pill" data-kind="stories">Только статьи, заметки, фото</button>
+        <button class="pill" data-kind="article">Статьи</button>
+        <button class="pill" data-kind="note">Заметки</button>
+        <button class="pill" data-kind="telegram">Телеграммы</button>
+        <button class="pill" data-kind="decree">Указы</button>
+        <button class="pill" data-kind="photo">Фото</button>
+        <button class="pill" data-kind="ad">Объявления</button>
+        <button class="pill" data-kind="table">Сводки и таблицы</button>
+        <button class="pill" data-kind="list_mention">В списках</button>
+      </div>
+    </section>
+
+    <div class="results-meta" id="results-meta"></div>
+    <section id="content-area"></section>
+    <nav class="pager" id="pager"></nav>
+
+    <footer class="footer">
+      Источники: Яндекс Поиск по архивам, НЭБ и региональные библиотеки ·
+      <a href="research/index.html">Аналитические разборы</a> ·
+      <a href="admin.html">Редактор архива</a> ·
+      <a href="https://obmenok.github.io/">Цифровой архив вятской прессы</a>
+    </footer>
+  </main>
+
+  <script src="assets/common.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

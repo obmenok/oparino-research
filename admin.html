@@ -1,0 +1,1525 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Редактор архива — Опаринский край в прессе</title>
+<link rel="stylesheet" href="assets/archive.css">
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { display: flex; flex-direction: column; height: 100vh; }
+  .admin-bar {
+    flex-shrink: 0; z-index: 60;
+    background: var(--surface); border-bottom: 2px solid var(--accent);
+    padding: 7px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+    font-family: var(--font-sans); font-size: 13px;
+  }
+  .admin-bar strong { font-family: var(--font-serif); font-size: 16px; color: var(--accent); margin-right: 4px; white-space: nowrap; }
+  .admin-bar select, .admin-bar input[type="text"], .admin-bar input[type="password"] {
+    background: var(--surface-alt); color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 4px 8px; font-size: 13px; font-family: var(--font-sans);
+  }
+  .btn-primary {
+    background: var(--accent); color: #fff; border: 1px solid var(--accent);
+    border-radius: 5px; padding: 5px 12px; cursor: pointer; font-weight: 600; font-size: 13px; white-space: nowrap;
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-primary:disabled { opacity: 0.55; cursor: default; }
+  .btn-tool { white-space: nowrap; }
+  .btn-tool.active { background: var(--accent-2); color: #fff; border-color: var(--accent-2); }
+  .status-pill {
+    font-size: 12px; padding: 3px 9px; border-radius: 99px; white-space: nowrap;
+    background: var(--surface-alt); color: var(--muted); border: 1px solid var(--border);
+  }
+  .status-pill.dirty { background: #fff3cd; color: #7c4d00; border-color: #f0c36d; }
+  .status-pill.ok { background: #e6f4ea; color: #137333; border-color: #a8dab5; }
+  .status-pill.err { background: #fce8e6; color: #c5221f; border-color: #f28b82; }
+
+  .admin-workspace {
+    flex: 1; min-height: 0; width: 100%;
+    display: grid; grid-template-columns: minmax(420px, 1.12fr) minmax(380px, 0.88fr);
+    gap: 12px; padding: 10px 12px;
+    max-width: 1850px; margin: 0 auto; overflow: hidden;
+  }
+  @media (max-width: 1020px) {
+    html, body { overflow: auto; height: auto; display: block; }
+    .admin-workspace { grid-template-columns: 1fr; height: auto; overflow: visible; }
+  }
+
+  .editor-viewer {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    overflow: hidden; display: flex; flex-direction: column; height: 100%; min-height: 0;
+  }
+  .draw-bar {
+    flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 7px 10px; background: var(--surface-alt); border-bottom: 1px solid var(--border);
+    font-family: var(--font-sans); font-size: 12px;
+  }
+  .draw-hint { color: var(--muted); font-size: 12px; margin-left: auto; }
+  .editor-stage {
+    position: relative; flex: 1; min-height: 0;
+    overflow: auto; background: #201f1c; user-select: none;
+  }
+  .editor-wrap { position: relative; width: 100%; display: inline-block; line-height: 0; }
+  .editor-wrap img { width: 100%; height: auto; display: block; pointer-events: none; }
+  .editor-svg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    overflow: visible; cursor: default;
+  }
+  .editor-svg.mode-draw { cursor: crosshair; }
+  .editor-svg.mode-pan { cursor: grab; }
+  .editor-svg.mode-pan.panning { cursor: grabbing; }
+
+  .anchor-hint {
+    fill: rgba(255, 193, 7, 0.14); stroke: rgba(245, 158, 11, 0.7);
+    stroke-width: 1.4px; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; pointer-events: none;
+  }
+  .poly-other {
+    fill: rgba(24, 78, 119, 0.08); stroke: rgba(24, 78, 119, 0.55);
+    stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: pointer;
+  }
+  .poly-other:hover { fill: rgba(24, 78, 119, 0.22); stroke: #184e77; stroke-width: 2px; }
+  .poly-selected {
+    fill: rgba(201, 42, 42, 0.16); stroke: #c92a2a;
+    stroke-width: 2.2px; vector-effect: non-scaling-stroke; cursor: pointer;
+  }
+  .poly-selected.active-shape { fill: rgba(201, 42, 42, 0.24); stroke: #d90429; stroke-width: 2.6px; }
+  .edge-hit {
+    fill: none; stroke: transparent; stroke-width: 12px;
+    vector-effect: non-scaling-stroke; pointer-events: stroke;
+  }
+  .edge-hit.horiz { cursor: ns-resize; }
+  .edge-hit.vert { cursor: ew-resize; }
+  .edge-hit:hover { stroke: rgba(255, 193, 7, 0.72); stroke-width: 5px; }
+  .vertex-handle {
+    fill: #ffffff; stroke: #c92a2a; stroke-width: 2px;
+    vector-effect: non-scaling-stroke; cursor: move;
+  }
+  .vertex-handle:hover { fill: #ffc107; }
+  .poly-draft {
+    fill: rgba(255, 193, 7, 0.18); stroke: #ffc107; stroke-width: 2px;
+    stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none;
+  }
+  .poly-label {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    font-weight: 700; pointer-events: none; user-select: none;
+  }
+
+  .articles-panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;
+  }
+  .panel-top {
+    flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 9px 14px; background: var(--surface-alt); border-bottom: 1px solid var(--border);
+    font-family: var(--font-sans); font-size: 13px;
+  }
+  #articlesList {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 28px;
+  }
+  .btn-mini.active { background: var(--accent-2); color: #fff; border-color: var(--accent-2); }
+  .text-toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px;
+  }
+  .text-toolbar label { margin-bottom: 0 !important; }
+  .art-card {
+    border: 1px solid var(--border); border-left: 4px solid transparent;
+    border-radius: 5px; padding: 10px 12px; margin-bottom: 12px;
+    background: var(--surface); transition: border-color 0.15s, background 0.15s;
+  }
+  .art-card.selected { border-color: var(--accent); border-left-color: var(--accent); background: rgba(139, 38, 53, 0.04); }
+  .art-card-head {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    margin-bottom: 8px; font-family: var(--font-sans); font-size: 12px;
+  }
+  .art-num {
+    display: inline-block; min-width: 24px; text-align: center; font-weight: 700;
+    background: var(--surface-alt); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px;
+  }
+  .art-card.selected .art-num { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .art-shapes-badge { color: var(--muted); font-size: 11px; }
+  .art-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; }
+  .btn-mini {
+    background: var(--surface-alt); border: 1px solid var(--border); color: var(--text);
+    border-radius: 4px; padding: 2px 7px; font-size: 11px; cursor: pointer; font-family: var(--font-sans);
+  }
+  .btn-mini:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-mini.danger:hover { border-color: #c92a2a; color: #c92a2a; }
+
+  .field-row { margin-bottom: 7px; }
+  .field-grid-2 { display: grid; grid-template-columns: 155px 1fr; gap: 8px; margin-bottom: 7px; }
+  @media (max-width: 560px) { .field-grid-2 { grid-template-columns: 1fr; } }
+  .field-row label, .field-grid-2 label {
+    display: block; font-family: var(--font-sans); font-size: 11px; color: var(--muted);
+    margin-bottom: 2px; text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .field-select, .field-small {
+    width: 100%; font-family: var(--font-sans); font-size: 13px; color: var(--text);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px;
+  }
+  .field-headline {
+    width: 100%; font-family: var(--font-serif); font-size: 16px; font-weight: 700; color: var(--accent);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 5px 8px;
+  }
+  .field-author {
+    width: 100%; font-family: var(--font-serif); font-size: 14px; font-style: italic; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 4px 8px;
+  }
+  .field-text {
+    display: block; width: 100%; height: 120px; min-height: 70px; font-family: var(--font-serif); font-size: 15px; line-height: 1.5;
+    color: var(--text); background: var(--surface); border: 1px solid var(--border);
+    border-radius: 4px 4px 0 0; padding: 7px 9px; resize: vertical;
+  }
+  .text-resize-bar {
+    height: 10px; background: var(--surface-alt); border: 1px solid var(--border); border-top: none;
+    border-radius: 0 0 4px 4px; cursor: ns-resize; display: flex; align-items: center; justify-content: center;
+    user-select: none; transition: background 0.12s;
+  }
+  .text-resize-bar::after {
+    content: ""; width: 34px; height: 3px; border-radius: 2px; background: var(--border);
+  }
+  .text-resize-bar:hover, .text-resize-bar.dragging { background: rgba(139, 38, 53, 0.12); }
+  .text-resize-bar:hover::after, .text-resize-bar.dragging::after { background: var(--accent); }
+  .text-toolbar-btns { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
+  .preview-box {
+    border: 1px dashed var(--border); border-radius: 4px; padding: 10px 12px;
+    background: var(--bg); font-family: var(--font-serif); font-size: 15px; line-height: 1.55;
+  }
+  .preview-box p { margin: 0 0 8px; text-align: justify; }
+  .pending-note {
+    font-family: var(--font-sans); font-size: 13px; color: var(--muted);
+    background: var(--surface-alt); border-left: 3px solid var(--accent-2);
+    padding: 10px 12px; border-radius: 4px; margin-bottom: 12px;
+  }
+  .irrel-banner {
+    font-family: var(--font-sans); font-size: 12.5px; color: #9a3412;
+    background: #fff7ed; border: 1px solid #fed7aa; border-radius: 5px;
+    padding: 7px 10px; margin-bottom: 10px;
+  }
+
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 100;
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal-box {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    max-width: 540px; width: 100%; padding: 20px 22px; font-family: var(--font-sans); font-size: 14px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.35);
+  }
+  .modal-box h3 { margin: 0 0 10px; color: var(--accent); font-family: var(--font-serif); }
+  .modal-box ol { margin: 8px 0 14px; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .modal-box input { width: 100%; padding: 8px 10px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 5px; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div class="admin-bar">
+  <strong>✎ Редактор архива</strong>
+  <select id="selPub" title="Газета" style="max-width:170px"></select>
+  <select id="selYear" title="Год"></select>
+  <select id="selSheet" title="Полоса" style="max-width:290px"></select>
+  <input type="text" id="inpQuickFind" placeholder="Поиск / ID…" style="width:120px" title="Фильтр по названию, дате или 8 символам ID">
+  <label style="display:flex;align-items:center;gap:4px;cursor:pointer" title="Только полосы без выделенных заметок">
+    <input type="checkbox" id="chkDraftOnly"> Черновики
+  </label>
+  <span class="status-pill" id="statusPill">Загрузка…</span>
+  <div style="margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+    <a class="btn-tool" id="btnViewPublic" href="index.html" target="_blank" style="text-decoration:none">На сайте ↗</a>
+    <button class="btn-tool" id="btnToken" type="button">🔑 GitHub токен</button>
+    <button class="btn-tool" id="btnDownload" type="button" title="Скачать JSON полосы на диск">⬇ JSON</button>
+    <button class="btn-primary" id="btnSaveGh" type="button" title="Ctrl+S — сохранить в GitHub и пересобрать сайт">💾 Сохранить в GitHub</button>
+  </div>
+</div>
+
+<div class="admin-workspace">
+  <!-- Левая панель: скан + векторный 90° редактор -->
+  <div class="editor-viewer">
+    <div class="draw-bar">
+      <button class="btn-tool active" data-mode="edit" type="button" title="Выбор, перетаскивание граней/углов, двойной клик по грани = ступенька 90°">✋ Правка</button>
+      <button class="btn-tool" data-mode="rect" type="button" title="Нарисовать прямоугольник для выбранной заметки">▭ Прямоугольник</button>
+      <button class="btn-tool" data-mode="poly" type="button" title="Нарисовать 90° многоугольник (клики по углам, Enter или клик в 1-ю точку — замкнуть)">⬡ Полигон 90°</button>
+      <button class="btn-tool" data-mode="step" type="button" title="Клик по любой грани выбранной фигуры разрежет её ступенькой под 90°">⌐ Ступенька</button>
+      <button class="btn-tool" id="btnDelShape" type="button" title="Удалить активную фигуру (Delete)">🗑 Фигура</button>
+      <button class="btn-tool" id="btnUndo" type="button" title="Отменить последнее действие (Ctrl+Z)">↶</button>
+      <button class="btn-tool" id="btnAnchors" type="button" title="Показать/скрыть жёлтые якоря поиска Яндекса">📍 Якоря</button>
+      <button class="btn-tool" id="btnZoomOut" type="button">−</button>
+      <span id="zoomLbl" style="min-width:38px;text-align:center">100%</span>
+      <button class="btn-tool" id="btnZoomIn" type="button">+</button>
+      <span class="draw-hint" id="drawHint">Тяните грань (↔/↕) · Двойной клик по грани = ступенька 90° · Пробел+мышь = сдвиг</span>
+    </div>
+    <div class="editor-stage" id="stage">
+      <div class="editor-wrap" id="scanWrap">
+        <img id="scanImg" alt="Скан полосы">
+        <svg class="editor-svg" id="overlaySvg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Правая панель: статьи -->
+  <div class="articles-panel">
+    <div class="panel-top">
+      <div>
+        <strong id="sheetTitle" style="font-size:15px">Полоса</strong>
+        <span id="sheetMeta" style="color:var(--muted);margin-left:8px;font-size:12px"></span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer" title="Пометить полосу как нерелевантную (однофамилец / не наше Опарино), чтобы скрыть из каталога">
+          <input type="checkbox" id="chkIrrel"> Шум (скрыть)
+        </label>
+        <button class="btn-tool" id="btnAddArtTop" type="button">+ Новая заметка</button>
+        <button class="btn-tool" id="btnTogglePreview" type="button">👁 Предпросмотр</button>
+      </div>
+    </div>
+    <div id="articlesList"></div>
+  </div>
+</div>
+
+<!-- Модалка настройки GitHub токена -->
+<div class="modal-bg" id="tokenModal">
+  <div class="modal-box">
+    <h3>Подключение к GitHub (сохранение прямо из браузера)</h3>
+    <p style="margin:0 0 8px;color:var(--muted);font-size:13px">Токен хранится <b>только в localStorage</b> вашего браузера и нужен, чтобы сохранять правки прямо в репозиторий <code id="modalRepoName">obmenok/oparino-research</code>.</p>
+    <ol>
+      <li>Откройте <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Fine-grained tokens → New</a>.</li>
+      <li>В <b>Repository access</b> выберите <b>Only select repositories → obmenok/oparino-research</b>.</li>
+      <li>В <b>Permissions → Repository permissions → Contents</b> выберите <b>Read and write</b>, нажмите Generate token и вставьте ниже.</li>
+    </ol>
+    <input type="password" id="inpToken" placeholder="github_pat_... или ghp_...">
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn-tool" id="btnTokenClear" type="button">Удалить токен</button>
+      <button class="btn-tool" id="btnTokenCancel" type="button">Отмена</button>
+      <button class="btn-primary" id="btnTokenSave" type="button">Сохранить токен</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/common.js"></script>
+<script>
+(() => {
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const TOKEN_KEY = 'oparino_research_gh_token';
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const round1 = (v) => Math.round(v * 10) / 10;
+
+  const KIND_OPTIONS = [
+    ['article', 'Статья'],
+    ['note', 'Заметка'],
+    ['telegram', 'Телеграмма'],
+    ['decree', 'Указ / пост.'],
+    ['table', 'Сводка / таблица'],
+    ['list_mention', 'В списке'],
+    ['photo', 'Фото'],
+    ['ad', 'Объявление'],
+  ];
+
+  let catalog = null;
+  let sheetData = null;
+  let curScanId = '';
+  let selArtIdx = 0;
+  let selShapeIdx = 0;
+  let mode = 'edit'; // 'edit' | 'rect' | 'poly' | 'step'
+  let previewMode = false;
+  let showAnchors = true;
+  let dirty = false;
+  let zoom = 100;
+  let spaceDown = false;
+  let undoStack = [];
+  let dragState = null;
+  let polyDraft = null;
+  let lastEdgeClick = { si: -1, edgeIdx: -1, time: 0 };
+  let cardPreviewSet = new Set();
+
+  const elPub = document.getElementById('selPub');
+  const elYear = document.getElementById('selYear');
+  const elSheet = document.getElementById('selSheet');
+  const elQuickFind = document.getElementById('inpQuickFind');
+  const elDraftOnly = document.getElementById('chkDraftOnly');
+  const elIrrel = document.getElementById('chkIrrel');
+  const elStatus = document.getElementById('statusPill');
+  const elStage = document.getElementById('stage');
+  const elWrap = document.getElementById('scanWrap');
+  const elImg = document.getElementById('scanImg');
+  const elSvg = document.getElementById('overlaySvg');
+  const elArtList = document.getElementById('articlesList');
+  const elSheetTitle = document.getElementById('sheetTitle');
+  const elSheetMeta = document.getElementById('sheetMeta');
+  const elDrawHint = document.getElementById('drawHint');
+  const elZoomLbl = document.getElementById('zoomLbl');
+  const elViewPublic = document.getElementById('btnViewPublic');
+  const elBtnAnchors = document.getElementById('btnAnchors');
+
+  elBtnAnchors.classList.add('active');
+
+  function setStatus(text, cls = '') {
+    elStatus.textContent = text;
+    elStatus.className = 'status-pill' + (cls ? ' ' + cls : '');
+  }
+
+  function markDirty() {
+    dirty = true;
+    setStatus('Есть несохранённые правки', 'dirty');
+  }
+
+  function pushUndo() {
+    if (!sheetData) return;
+    undoStack.push(JSON.stringify(sheetData.articles || []));
+    if (undoStack.length > 40) undoStack.shift();
+  }
+
+  // ---- Ортогональная геометрия (90° многоугольники) ----
+  function boxToPoly(b) {
+    if (Array.isArray(b) && b.length === 4) {
+      const [y1, x1, y2, x2] = b.map(Number);
+      return [[x1, y1], [x2, y1], [x2, y2], [x1, y2]];
+    }
+    if (b && Array.isArray(b.poly) && b.poly.length >= 3) {
+      return b.poly.map(p => [Number(p[0]), Number(p[1])]);
+    }
+    return null;
+  }
+
+  function polyToStored(pts) {
+    const clean = simplifyOrthoPoly(pts);
+    if (clean.length === 4) {
+      const xs = clean.map(p => p[0]);
+      const ys = clean.map(p => p[1]);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
+      const minY = Math.min(...ys), maxY = Math.max(...ys);
+      const isAxisRect = clean.every(p => (Math.abs(p[0] - minX) < 0.5 || Math.abs(p[0] - maxX) < 0.5) &&
+                                          (Math.abs(p[1] - minY) < 0.5 || Math.abs(p[1] - maxY) < 0.5));
+      if (isAxisRect) {
+        return [round1(minY), round1(minX), round1(maxY), round1(maxX)];
+      }
+    }
+    return { poly: clean.map(p => [round1(p[0]), round1(p[1])]) };
+  }
+
+  function ensureArticlePolys(art) {
+    if (!art._polys) {
+      if (Array.isArray(art.boxes) && art.boxes.length) {
+        art._polys = art.boxes.map(boxToPoly).filter(Boolean);
+      } else if (Array.isArray(art.bbox_norm) && art.bbox_norm.length === 4) {
+        const [x1, y1, x2, y2] = art.bbox_norm.map(Number);
+        art._polys = [[[x1, y1], [x2, y1], [x2, y2], [x1, y2]]];
+      } else {
+        art._polys = [];
+      }
+    }
+    return art._polys;
+  }
+
+  function syncBoxesFromPolys(data) {
+    const arts = data.articles || [];
+    arts.forEach((art, i) => {
+      art.idx = i + 1;
+      const polys = ensureArticlePolys(art).filter(p => p && p.length >= 3);
+      art.boxes = polys.map(polyToStored);
+      if (polys.length) {
+        const allX = polys.flat().map(p => p[0]);
+        const allY = polys.flat().map(p => p[1]);
+        art.bbox_norm = [
+          round1(Math.min(...allX)),
+          round1(Math.min(...allY)),
+          round1(Math.max(...allX)),
+          round1(Math.max(...allY)),
+        ];
+      } else {
+        art.bbox_norm = [];
+      }
+    });
+  }
+
+  function simplifyOrthoPoly(pts) {
+    if (!pts || pts.length < 3) return pts || [];
+    let p = pts.map(q => [clamp(round1(q[0]), 0, 1000), clamp(round1(q[1]), 0, 1000)]);
+    let changed = true;
+    while (changed && p.length > 3) {
+      changed = false;
+      for (let i = 0; i < p.length; i++) {
+        const j = (i + 1) % p.length;
+        if (Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1]) < 2.0) {
+          p.splice(j, 1);
+          changed = true;
+          break;
+        }
+      }
+      if (changed || p.length <= 3) continue;
+      for (let i = 0; i < p.length; i++) {
+        const prev = p[(i - 1 + p.length) % p.length];
+        const cur = p[i];
+        const next = p[(i + 1) % p.length];
+        const sameX = Math.abs(prev[0] - cur[0]) < 1.5 && Math.abs(cur[0] - next[0]) < 1.5;
+        const sameY = Math.abs(prev[1] - cur[1]) < 1.5 && Math.abs(cur[1] - next[1]) < 1.5;
+        if (sameX || sameY) {
+          p.splice(i, 1);
+          changed = true;
+          break;
+        }
+      }
+    }
+    return p;
+  }
+
+  function isEdgeHoriz(a, b) {
+    return Math.abs(a[1] - b[1]) <= Math.abs(a[0] - b[0]);
+  }
+
+  function insertOrthoStep(poly, edgeIdx, mx, my) {
+    const n = poly.length;
+    const i = edgeIdx;
+    const j = (i + 1) % n;
+    const a = poly[i];
+    const b = poly[j];
+    const horiz = isEdgeHoriz(a, b);
+    const stepSize = 18;
+    const cx = poly.reduce((s, p) => s + p[0], 0) / n;
+    const cy = poly.reduce((s, p) => s + p[1], 0) / n;
+
+    if (horiz) {
+      const minX = Math.min(a[0], b[0]), maxX = Math.max(a[0], b[0]);
+      if (maxX - minX < 12) return false;
+      const splitX = clamp(round1(mx), minX + 6, maxX - 6);
+      const dirY = (cy > a[1]) ? 1 : -1;
+      const newY = clamp(round1(a[1] + dirY * stepSize), 0, 1000);
+      const k = (j + 1) % n;
+      const nextIsVert = !isEdgeHoriz(b, poly[k]);
+      if (nextIsVert) {
+        b[1] = newY;
+        poly.splice(j, 0, [splitX, a[1]], [splitX, newY]);
+      } else {
+        poly.splice(j, 0, [splitX, a[1]], [splitX, newY], [b[0], newY]);
+      }
+      return true;
+    } else {
+      const minY = Math.min(a[1], b[1]), maxY = Math.max(a[1], b[1]);
+      if (maxY - minY < 12) return false;
+      const splitY = clamp(round1(my), minY + 6, maxY - 6);
+      const dirX = (cx > a[0]) ? 1 : -1;
+      const newX = clamp(round1(a[0] + dirX * stepSize), 0, 1000);
+      const k = (j + 1) % n;
+      const nextIsHoriz = isEdgeHoriz(b, poly[k]);
+      if (nextIsHoriz) {
+        b[0] = newX;
+        poly.splice(j, 0, [a[0], splitY], [newX, splitY]);
+      } else {
+        poly.splice(j, 0, [a[0], splitY], [newX, splitY], [newX, b[1]]);
+      }
+      return true;
+    }
+  }
+
+  function svgPointFromEvent(e) {
+    const r = elSvg.getBoundingClientRect();
+    return [
+      clamp(round1((e.clientX - r.left) / r.width * 1000), 0, 1000),
+      clamp(round1((e.clientY - r.top) / r.height * 1000), 0, 1000),
+    ];
+  }
+
+  function setMode(nextMode) {
+    mode = nextMode;
+    polyDraft = null;
+    document.querySelectorAll('.draw-bar [data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    elSvg.classList.toggle('mode-draw', mode === 'rect' || mode === 'poly' || mode === 'step');
+    const hints = {
+      edit: 'Тяните любую грань (↔/↕) или угол · Двойной клик по грани = ступенька 90° · Пробел+мышь = сдвиг',
+      rect: 'Зажмите и потяните мышкой на скане, чтобы добавить прямоугольник к выбранной заметке (Esc — отмена)',
+      poly: 'Кликайте углы 90° по контуру заметки · Enter или клик в 1-ю точку — замкнуть (Esc — отмена)',
+      step: 'Кликните по любой грани выделенной фигуры, чтобы разрезать её ступенькой под 90°',
+    };
+    elDrawHint.textContent = hints[mode] || '';
+    renderSvg();
+  }
+
+  function svgEl(tag, attrs = {}) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+    return el;
+  }
+
+  function renderSvg() {
+    elSvg.innerHTML = '';
+    if (!sheetData) return;
+
+    // 0. Подсказки-якоря Яндекса (где найдено слово «Опарино»)
+    if (showAnchors && Array.isArray(sheetData.anchors)) {
+      sheetData.anchors.forEach(an => {
+        if (!Array.isArray(an.bbox_norm) || an.bbox_norm.length !== 4) return;
+        const [x1, y1, x2, y2] = an.bbox_norm;
+        elSvg.appendChild(svgEl('rect', {
+          x: x1, y: y1, width: Math.max(1, x2 - x1), height: Math.max(1, y2 - y1),
+          class: 'anchor-hint',
+        }));
+      });
+    }
+
+    const arts = sheetData.articles || [];
+
+    // 1. Невыбранные статьи
+    arts.forEach((art, ai) => {
+      if (ai === selArtIdx) return;
+      const polys = ensureArticlePolys(art);
+      polys.forEach((pts, si) => {
+        if (pts.length < 3) return;
+        const pEl = svgEl('polygon', {
+          points: pts.map(p => `${p[0]},${p[1]}`).join(' '),
+          class: 'poly-other',
+        });
+        pEl.addEventListener('mousedown', (e) => {
+          if (spaceDown || mode === 'rect' || mode === 'poly') return;
+          e.stopPropagation();
+          selectArticle(ai, si, true);
+        });
+        elSvg.appendChild(pEl);
+        const minX = Math.min(...pts.map(p => p[0]));
+        const minY = Math.min(...pts.map(p => p[1]));
+        const lbl = svgEl('text', {
+          x: minX + 4, y: minY + 14, fill: '#184e77', 'font-size': 13, class: 'poly-label'
+        });
+        lbl.textContent = '#' + (ai + 1);
+        elSvg.appendChild(lbl);
+      });
+    });
+
+    // 2. Выбранная статья (перетаскиваемые грани и углы 90°)
+    if (selArtIdx >= 0 && selArtIdx < arts.length) {
+      const art = arts[selArtIdx];
+      const polys = ensureArticlePolys(art);
+      if (selShapeIdx >= polys.length) selShapeIdx = Math.max(0, polys.length - 1);
+
+      polys.forEach((pts, si) => {
+        if (pts.length < 3) return;
+        const isAct = (si === selShapeIdx);
+        const pEl = svgEl('polygon', {
+          points: pts.map(p => `${p[0]},${p[1]}`).join(' '),
+          class: 'poly-selected' + (isAct ? ' active-shape' : ''),
+        });
+        pEl.addEventListener('mousedown', (e) => {
+          if (spaceDown || mode === 'rect' || mode === 'poly') return;
+          e.stopPropagation();
+          selShapeIdx = si;
+          renderSvg();
+        });
+        elSvg.appendChild(pEl);
+
+        const minX = Math.min(...pts.map(p => p[0]));
+        const minY = Math.min(...pts.map(p => p[1]));
+        const lbl = svgEl('text', {
+          x: minX + 4, y: minY + 15, fill: '#c92a2a', 'font-size': 14, class: 'poly-label'
+        });
+        lbl.textContent = '#' + (selArtIdx + 1);
+        elSvg.appendChild(lbl);
+
+        const n = pts.length;
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n;
+          const a = pts[i], b = pts[j];
+          const horiz = isEdgeHoriz(a, b);
+          const line = svgEl('line', {
+            x1: a[0], y1: a[1], x2: b[0], y2: b[1],
+            class: 'edge-hit ' + (horiz ? 'horiz' : 'vert'),
+          });
+          line.addEventListener('mousedown', (e) => {
+            if (spaceDown || mode === 'rect' || mode === 'poly') return;
+            e.stopPropagation();
+            selShapeIdx = si;
+            const [mx, my] = svgPointFromEvent(e);
+            if (mode === 'step') {
+              pushUndo();
+              if (insertOrthoStep(pts, i, mx, my)) {
+                markDirty();
+                setMode('edit');
+                renderArticlesList();
+              }
+              return;
+            }
+            const now = Date.now();
+            if (mode === 'edit' && lastEdgeClick.si === si && lastEdgeClick.edgeIdx === i && (now - lastEdgeClick.time) < 380) {
+              lastEdgeClick = { si: -1, edgeIdx: -1, time: 0 };
+              pushUndo();
+              if (insertOrthoStep(pts, i, mx, my)) {
+                markDirty();
+                renderSvg();
+                renderArticlesList();
+              }
+              return;
+            }
+            lastEdgeClick = { si, edgeIdx: i, time: now };
+            dragState = { type: 'edge', pts, i, j, horiz, startX: e.clientX, startY: e.clientY, moved: false, undoSaved: false };
+          });
+          elSvg.appendChild(line);
+        }
+
+        if (isAct && mode === 'edit') {
+          for (let i = 0; i < n; i++) {
+            const c = svgEl('circle', {
+              cx: pts[i][0], cy: pts[i][1], r: 5.5, class: 'vertex-handle',
+            });
+            c.addEventListener('mousedown', (e) => {
+              if (spaceDown) return;
+              e.stopPropagation();
+              pushUndo();
+              const prevIdx = (i - 1 + n) % n;
+              const nextIdx = (i + 1) % n;
+              dragState = {
+                type: 'vertex', pts, i, prevIdx, nextIdx,
+                prevHoriz: isEdgeHoriz(pts[prevIdx], pts[i]),
+                nextHoriz: isEdgeHoriz(pts[i], pts[nextIdx]),
+              };
+            });
+            elSvg.appendChild(c);
+          }
+        }
+      });
+    }
+
+    // 3. Черновик рисуемого прямоугольника / 90° полигона
+    if (polyDraft && polyDraft.length >= 2) {
+      elSvg.appendChild(svgEl('polyline', {
+        points: polyDraft.map(p => `${p[0]},${p[1]}`).join(' '),
+        class: 'poly-draft',
+      }));
+      const first = polyDraft[0];
+      elSvg.appendChild(svgEl('circle', {
+        cx: first[0], cy: first[1], r: 7, fill: '#ffc107', stroke: '#111', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke',
+      }));
+    }
+  }
+
+  elSvg.addEventListener('mousedown', (e) => {
+    if (!sheetData) return;
+    if (spaceDown || e.button === 1) {
+      dragState = { type: 'pan', sx: e.clientX, sy: e.clientY, sl: elStage.scrollLeft, st: elStage.scrollTop };
+      elSvg.classList.add('mode-pan', 'panning');
+      e.preventDefault();
+      return;
+    }
+    if (e.button !== 0) return;
+
+    const [mx, my] = svgPointFromEvent(e);
+    const arts = sheetData.articles || (sheetData.articles = []);
+
+    if (mode === 'rect') {
+      if (!arts.length) addNewArticle();
+      pushUndo();
+      const art = arts[selArtIdx];
+      const polys = ensureArticlePolys(art);
+      const rectPoly = [[mx, my], [mx + 1, my], [mx + 1, my + 1], [mx, my + 1]];
+      polys.push(rectPoly);
+      selShapeIdx = polys.length - 1;
+      dragState = { type: 'newrect', poly: rectPoly, x0: mx, y0: my };
+      renderSvg();
+      return;
+    }
+
+    if (mode === 'poly') {
+      if (!arts.length) addNewArticle();
+      if (!polyDraft) {
+        polyDraft = [[mx, my], [mx, my]];
+      } else {
+        const first = polyDraft[0];
+        const committed = polyDraft.slice(0, -1);
+        if (committed.length >= 3 && Math.hypot(mx - first[0], my - first[1]) < 16) {
+          finishOrthoPoly();
+          return;
+        }
+        const snapped = snapOrthoPoint(committed[committed.length - 1], mx, my);
+        committed.push(snapped);
+        polyDraft = [...committed, snapped];
+      }
+      renderSvg();
+    }
+  });
+
+  function snapOrthoPoint(anchor, mx, my) {
+    if (Math.abs(mx - anchor[0]) >= Math.abs(my - anchor[1])) return [mx, anchor[1]];
+    return [anchor[0], my];
+  }
+
+  function finishOrthoPoly() {
+    if (!polyDraft) return;
+    const pts = polyDraft.slice(0, -1);
+    polyDraft = null;
+    if (pts.length < 3) { renderSvg(); return; }
+    const first = pts[0], last = pts[pts.length - 1];
+    if (Math.abs(last[0] - first[0]) > 1.5 && Math.abs(last[1] - first[1]) > 1.5) {
+      const prev = pts[pts.length - 2];
+      const lastWasHoriz = isEdgeHoriz(prev, last);
+      pts.push(lastWasHoriz ? [last[0], first[1]] : [first[0], last[1]]);
+    }
+    pushUndo();
+    const art = sheetData.articles[selArtIdx];
+    const polys = ensureArticlePolys(art);
+    polys.push(simplifyOrthoPoly(pts));
+    selShapeIdx = polys.length - 1;
+    markDirty();
+    setMode('edit');
+    renderArticlesList();
+  }
+
+  window.addEventListener('mousemove', (e) => {
+    if (mode === 'poly' && polyDraft && polyDraft.length >= 2) {
+      const [mx, my] = svgPointFromEvent(e);
+      const anchor = polyDraft[polyDraft.length - 2];
+      polyDraft[polyDraft.length - 1] = snapOrthoPoint(anchor, mx, my);
+      renderSvg();
+      return;
+    }
+    if (!dragState) return;
+    if (dragState.type === 'pan') {
+      elStage.scrollLeft = dragState.sl - (e.clientX - dragState.sx);
+      elStage.scrollTop = dragState.st - (e.clientY - dragState.sy);
+      return;
+    }
+    const [mx, my] = svgPointFromEvent(e);
+    if (dragState.type === 'edge') {
+      if (!dragState.moved) {
+        if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) < 3) return;
+        dragState.moved = true;
+        if (!dragState.undoSaved) { pushUndo(); dragState.undoSaved = true; }
+      }
+      const { pts, i, j, horiz } = dragState;
+      if (horiz) { pts[i][1] = my; pts[j][1] = my; }
+      else { pts[i][0] = mx; pts[j][0] = mx; }
+      renderSvg();
+    } else if (dragState.type === 'vertex') {
+      const { pts, i, prevIdx, nextIdx, prevHoriz, nextHoriz } = dragState;
+      pts[i][0] = mx; pts[i][1] = my;
+      if (prevHoriz) pts[prevIdx][1] = my; else pts[prevIdx][0] = mx;
+      if (nextHoriz) pts[nextIdx][1] = my; else pts[nextIdx][0] = mx;
+      renderSvg();
+    } else if (dragState.type === 'newrect') {
+      const { poly, x0, y0 } = dragState;
+      const x1 = Math.min(x0, mx), x2 = Math.max(x0, mx);
+      const y1 = Math.min(y0, my), y2 = Math.max(y0, my);
+      poly[0] = [x1, y1]; poly[1] = [x2, y1]; poly[2] = [x2, y2]; poly[3] = [x1, y2];
+      renderSvg();
+    }
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!dragState) return;
+    const st = dragState;
+    dragState = null;
+    if (st.type === 'pan') {
+      elSvg.classList.remove('panning');
+      if (!spaceDown) elSvg.classList.remove('mode-pan');
+      return;
+    }
+    const art = sheetData.articles[selArtIdx];
+    if (st.type === 'edge') {
+      if (!st.moved) return;
+      art._polys[selShapeIdx] = simplifyOrthoPoly(st.pts);
+      markDirty(); renderSvg(); renderArticlesList();
+    } else if (st.type === 'vertex') {
+      art._polys[selShapeIdx] = simplifyOrthoPoly(st.pts);
+      markDirty(); renderSvg(); renderArticlesList();
+    } else if (st.type === 'newrect') {
+      const w = Math.abs(st.poly[1][0] - st.poly[0][0]);
+      const h = Math.abs(st.poly[2][1] - st.poly[0][1]);
+      if (w < 6 || h < 6) art._polys.pop();
+      else markDirty();
+      setMode('edit');
+      renderArticlesList();
+    }
+  });
+
+  // ---- Форматирование и предпросмотр текста ----
+  function formatInlineBold(escapedText) {
+    return escapedText
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/&lt;(b|strong)&gt;(.*?)&lt;\/\1&gt;/gi, '<strong>$2</strong>');
+  }
+
+  function renderArticlePreviewHtml(text) {
+    const parts = (text || '').split(/(<table\b[\s\S]*?<\/table>)/i).filter(Boolean);
+    return parts.map(part => {
+      if (/^<table\b/i.test(part.trim())) {
+        const clean = part.replace(/\son\w+="[^"]*"/gi, '').replace(/<script[\s\S]*?<\/script>/gi, '');
+        const styled = clean.replace(/<table\b([^>]*)>/i, (m, attrs) =>
+          /\bclass=/i.test(attrs) ? m : `<table class="article-table"${attrs}>`
+        );
+        return `<div class="article-table-wrap">${styled}</div>`;
+      }
+      const chunks = part.split(/\n\s*\n/).map(c => c.trim()).filter(Boolean);
+      return chunks.map(ch => {
+        const esc = ch.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `<p>${formatInlineBold(esc).replace(/\n/g, '<br>')}</p>`;
+      }).join('');
+    }).join('');
+  }
+
+  function insertPlainTableInTextarea(ta, art) {
+    const s = ta.selectionStart, e = ta.selectionEnd, val = ta.value;
+    pushUndo();
+    const tpl = '<table>\n<tr><td>Ячейка 1</td><td>Ячейка 2</td></tr>\n<tr><td>Ячейка 3</td><td>Ячейка 4</td></tr>\n</table>';
+    const prefix = (s > 0 && !val.slice(0, s).endsWith('\n\n')) ? (val[s - 1] === '\n' ? '\n' : '\n\n') : '';
+    const suffix = (e < val.length && !val.slice(e).startsWith('\n')) ? '\n\n' : '';
+    ta.value = val.slice(0, s) + prefix + tpl + suffix + val.slice(e);
+    const firstCellStart = s + prefix.length + '<table>\n<tr><td>'.length;
+    ta.selectionStart = firstCellStart;
+    ta.selectionEnd = firstCellStart + 'Ячейка 1'.length;
+    art.text = ta.value;
+    markDirty();
+    ta.focus();
+  }
+
+  function toggleBoldInTextarea(ta, art) {
+    const s = ta.selectionStart, e = ta.selectionEnd, val = ta.value;
+    pushUndo();
+    if (s === e) {
+      ta.value = val.slice(0, s) + '****' + val.slice(e);
+      ta.selectionStart = ta.selectionEnd = s + 2;
+    } else {
+      const sel = val.slice(s, e);
+      if (sel.startsWith('**') && sel.endsWith('**') && sel.length > 4) {
+        const inner = sel.slice(2, -2);
+        ta.value = val.slice(0, s) + inner + val.slice(e);
+        ta.selectionStart = s; ta.selectionEnd = s + inner.length;
+      } else if (s >= 2 && val.slice(s - 2, s) === '**' && val.slice(e, e + 2) === '**') {
+        ta.value = val.slice(0, s - 2) + sel + val.slice(e + 2);
+        ta.selectionStart = s - 2; ta.selectionEnd = e - 2;
+      } else {
+        ta.value = val.slice(0, s) + '**' + sel + '**' + val.slice(e);
+        ta.selectionStart = s + 2; ta.selectionEnd = e + 2;
+      }
+    }
+    art.text = ta.value;
+    markDirty();
+    ta.focus();
+  }
+
+  function renderArticlesList() {
+    elArtList.innerHTML = '';
+    if (!sheetData) return;
+    const arts = sheetData.articles || [];
+    elSheetMeta.textContent = `с. ${sheetData.page || '?'} · заметок: ${arts.length}` +
+      (sheetData.manual_edited ? ' · ред. вручную' : '') +
+      (sheetData.is_relevant === false ? ' · ШУМ' : '');
+    elIrrel.checked = (sheetData.is_relevant === false);
+
+    if (sheetData.is_relevant === false) {
+      const warn = document.createElement('div');
+      warn.className = 'irrel-banner';
+      warn.textContent = 'Полоса помечена как нерелевантная (шум / однофамилец). После сохранения в GitHub она будет скрыта из публичного каталога.';
+      elArtList.appendChild(warn);
+    }
+
+    if (!arts.length) {
+      const note = document.createElement('div');
+      note.className = 'pending-note';
+      note.innerHTML = 'На этой полосе ещё нет выделенных заметок. Нажмите <b>«+ Новая заметка»</b> выше, обведите контур на скане (▭ или ⬡) и перенесите текст из исходного OCR Яндекса ниже.';
+      elArtList.appendChild(note);
+    }
+
+    arts.forEach((art, idx) => {
+      const polys = ensureArticlePolys(art);
+      const card = document.createElement('div');
+      card.className = 'art-card' + (idx === selArtIdx ? ' selected' : '');
+      card.id = 'editor-art-' + idx;
+      card.addEventListener('click', () => {
+        if (selArtIdx !== idx) selectArticle(idx, 0, false);
+      });
+
+      const shapeInfo = polys.length
+        ? polys.map(p => p.length === 4 ? '▭' : `⬡${p.length}`).join(' ')
+        : 'нет рамки';
+      const isCardPreview = previewMode || cardPreviewSet.has(idx);
+      const kindOpts = KIND_OPTIONS.map(([val, lbl]) =>
+        `<option value="${val}"${(art.kind || 'note') === val ? ' selected' : ''}>${lbl}</option>`
+      ).join('');
+
+      card.innerHTML = `
+        <div class="art-card-head">
+          <span class="art-num">#${idx + 1}</span>
+          <span class="art-shapes-badge">${shapeInfo}</span>
+          <div class="art-actions">
+            <button class="btn-mini" data-act="focus" title="Показать на скане">На скане</button>
+            <button class="btn-mini${isCardPreview ? ' active' : ''}" data-act="preview" title="Предпросмотр этой заметки">👁</button>
+            <button class="btn-mini" data-act="split" title="Разделить статью по курсору в тексте">✂ Разделить</button>
+            ${idx < arts.length - 1 ? '<button class="btn-mini" data-act="merge" title="Объединить со следующей заметкой">⊕ Склеить</button>' : ''}
+            <button class="btn-mini" data-act="addbelow" title="Вставить новую заметку ниже">+ Ниже</button>
+            ${idx > 0 ? '<button class="btn-mini" data-act="up" title="Переместить выше">↑</button>' : ''}
+            ${idx < arts.length - 1 ? '<button class="btn-mini" data-act="down" title="Переместить ниже">↓</button>' : ''}
+            <button class="btn-mini danger" data-act="del" title="Удалить заметку">✕</button>
+          </div>
+        </div>
+        <div class="field-grid-2">
+          <div>
+            <label>Тип материала</label>
+            <select class="field-select field-kind">${kindOpts}</select>
+          </div>
+          <div>
+            <label>Рубрика</label>
+            <input class="field-small field-rubric" type="text" placeholder="(нет рубрики)">
+          </div>
+        </div>
+        <div class="field-row">
+          <label>Заголовок</label>
+          <input class="field-headline" type="text" placeholder="(без заголовка)">
+        </div>
+        <div class="field-row">
+          <div class="text-toolbar">
+            <label>Текст (жирный: **слово** / Ctrl+B; таблицы &lt;table&gt;)</label>
+            ${isCardPreview ? '' : `<div class="text-toolbar-btns">
+              <button class="btn-mini" data-act="bold" type="button" title="Жирный шрифт (Ctrl+B)"><b>B</b></button>
+              <button class="btn-mini" data-act="table" type="button" title="Вставить заготовку таблицы">⊞ Таблица</button>
+              <button class="btn-mini" data-act="fittext" type="button" title="Растянуть поле по высоте текста">⇕</button>
+            </div>`}
+          </div>
+          ${isCardPreview
+            ? `<div class="preview-box">${renderArticlePreviewHtml(art.text)}</div>`
+            : '<textarea class="field-text"></textarea><div class="text-resize-bar" title="Потяните вверх или вниз"></div>'}
+        </div>
+        <div class="field-grid-2">
+          <div>
+            <label>Автор / подпись</label>
+            <input class="field-author" type="text" placeholder="(нет подписи)">
+          </div>
+          <div>
+            <label>Темы (через запятую)</label>
+            <input class="field-small field-topics" type="text" placeholder="леспромхоз, колхозы, железная дорога">
+          </div>
+        </div>
+        <div class="field-row" style="margin-bottom:0">
+          <label>Краткое описание (для карточки в каталоге)</label>
+          <input class="field-small field-summary" type="text" placeholder="(автоматически из начала текста)">
+        </div>
+      `;
+
+      const selK = card.querySelector('.field-kind');
+      const inpR = card.querySelector('.field-rubric');
+      const inpH = card.querySelector('.field-headline');
+      const inpA = card.querySelector('.field-author');
+      const inpTop = card.querySelector('.field-topics');
+      const inpSum = card.querySelector('.field-summary');
+      const inpT = card.querySelector('.field-text');
+      const resizeBar = card.querySelector('.text-resize-bar');
+
+      inpR.value = art.rubric || '';
+      inpH.value = art.headline || '';
+      inpA.value = art.author || '';
+      inpTop.value = (art.topics || []).join(', ');
+      inpSum.value = art.summary || '';
+
+      selK.addEventListener('change', () => { art.kind = selK.value; markDirty(); });
+      inpR.addEventListener('input', () => { art.rubric = inpR.value.trim() || null; markDirty(); });
+      inpH.addEventListener('input', () => { art.headline = inpH.value.trim() || null; markDirty(); });
+      inpA.addEventListener('input', () => { art.author = inpA.value.trim() || null; markDirty(); });
+      inpSum.addEventListener('input', () => { art.summary = inpSum.value.trim() || null; markDirty(); });
+      inpTop.addEventListener('input', () => {
+        art.topics = inpTop.value.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+        markDirty();
+      });
+
+      if (inpT) {
+        inpT.value = art.text || '';
+        if (art._textH) inpT.style.height = art._textH + 'px';
+        inpT.addEventListener('input', () => { art.text = inpT.value; markDirty(); });
+        inpT.addEventListener('mouseup', () => {
+          const h = Math.round(inpT.getBoundingClientRect().height);
+          if (h > 65 && Math.abs(h - 120) > 4) art._textH = h;
+        });
+        inpT.addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+            e.preventDefault();
+            toggleBoldInTextarea(inpT, art);
+          }
+        });
+      }
+      if (resizeBar && inpT) {
+        resizeBar.addEventListener('mousedown', (e) => {
+          e.preventDefault(); e.stopPropagation();
+          const startY = e.clientY, startH = inpT.getBoundingClientRect().height;
+          resizeBar.classList.add('dragging');
+          const onMove = (ev) => {
+            const newH = Math.max(70, Math.min(1200, Math.round(startH + (ev.clientY - startY))));
+            inpT.style.height = newH + 'px';
+            art._textH = newH;
+          };
+          const onUp = () => {
+            resizeBar.classList.remove('dragging');
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+      }
+
+      card.querySelectorAll('[data-act]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const act = btn.dataset.act;
+          if (act === 'focus') {
+            selectArticle(idx, 0, false);
+            scrollScanToArticle(idx);
+          } else if (act === 'bold') {
+            if (inpT) toggleBoldInTextarea(inpT, art);
+          } else if (act === 'table') {
+            if (inpT) insertPlainTableInTextarea(inpT, art);
+          } else if (act === 'fittext') {
+            if (inpT) {
+              const curH = Math.round(inpT.getBoundingClientRect().height);
+              if (curH > 150 && art._textH) { art._textH = null; inpT.style.height = '120px'; }
+              else {
+                inpT.style.height = 'auto';
+                const targetH = Math.max(160, Math.min(900, inpT.scrollHeight + 14));
+                inpT.style.height = targetH + 'px';
+                art._textH = targetH;
+              }
+            }
+          } else if (act === 'preview') {
+            keepCardAnchored(idx, () => {
+              if (previewMode) {
+                previewMode = false;
+                document.getElementById('btnTogglePreview').classList.remove('active');
+                cardPreviewSet.clear();
+              } else if (cardPreviewSet.has(idx)) cardPreviewSet.delete(idx);
+              else cardPreviewSet.add(idx);
+              renderArticlesList();
+            });
+          } else if (act === 'split') {
+            if (!inpT) { alert('Переключитесь из «Предпросмотра» в режим редактирования, поставьте курсор в тексте и нажмите «Разделить».'); return; }
+            const pos = inpT.selectionStart, txt = inpT.value;
+            if (pos <= 0 || pos >= txt.length) {
+              alert('Поставьте курсор внутрь текста в месте разрыва двух заметок, затем нажмите «✂ Разделить».');
+              return;
+            }
+            pushUndo();
+            const part1 = txt.slice(0, pos).trim();
+            let part2 = txt.slice(pos).trim();
+            let newHead = null;
+            const lines2 = part2.split('\n');
+            if (lines2.length >= 2 && lines2[0].trim().length > 0 && lines2[0].trim().length <= 90 && !/[.,;:]$/.test(lines2[0].trim())) {
+              newHead = lines2[0].trim();
+              part2 = lines2.slice(1).join('\n').trim();
+            }
+            art.text = part1;
+            const newArt = {
+              idx: idx + 2, kind: art.kind || 'note', rubric: null, headline: newHead,
+              author: art.author, summary: null, text: part2, topics: [], boxes: [], _polys: [],
+            };
+            art.author = null;
+            arts.splice(idx + 1, 0, newArt);
+            selArtIdx = idx + 1; selShapeIdx = 0;
+            markDirty(); renderArticlesList(); renderSvg();
+          } else if (act === 'merge') {
+            if (idx + 1 >= arts.length) return;
+            pushUndo();
+            const nxt = arts[idx + 1];
+            const headLine = nxt.headline ? nxt.headline + '\n\n' : '';
+            art.text = ((art.text || '') + '\n\n' + headLine + (nxt.text || '')).trim();
+            if (!art.author && nxt.author) art.author = nxt.author;
+            ensureArticlePolys(art).push(...ensureArticlePolys(nxt));
+            arts.splice(idx + 1, 1);
+            markDirty(); renderArticlesList(); renderSvg();
+          } else if (act === 'addbelow') {
+            addNewArticle(idx + 1);
+          } else if (act === 'up' && idx > 0) {
+            pushUndo();
+            [arts[idx - 1], arts[idx]] = [arts[idx], arts[idx - 1]];
+            selArtIdx = idx - 1;
+            markDirty(); renderArticlesList(); renderSvg();
+          } else if (act === 'down' && idx + 1 < arts.length) {
+            pushUndo();
+            [arts[idx + 1], arts[idx]] = [arts[idx], arts[idx + 1]];
+            selArtIdx = idx + 1;
+            markDirty(); renderArticlesList(); renderSvg();
+          } else if (act === 'del') {
+            if (!confirm(`Удалить заметку #${idx + 1} («${art.headline || 'без заголовка'}»)?`)) return;
+            pushUndo();
+            arts.splice(idx, 1);
+            selArtIdx = Math.max(0, Math.min(selArtIdx, arts.length - 1));
+            selShapeIdx = 0;
+            markDirty(); renderArticlesList(); renderSvg();
+          }
+        });
+      });
+
+      elArtList.appendChild(card);
+    });
+
+    // Справочный блок: якоря и исходный OCR Яндекса
+    const refDetails = document.createElement('details');
+    refDetails.className = 'raw-ocr';
+    refDetails.innerHTML = `<summary>Справка: якоря Яндекса (${(sheetData.anchors || []).length}) и исходный OCR полосы</summary>`;
+    const body = document.createElement('div');
+    body.className = 'raw-ocr-body';
+    const anchTxt = (sheetData.anchors || []).map((a, i) => `[Якорь #${i + 1}] ${a.text || ''}`).join('\n\n');
+    body.textContent = (anchTxt ? anchTxt + '\n\n====================\n\n' : '') + (sheetData.raw_ocr || '(текст отсутствует)');
+    refDetails.appendChild(body);
+    elArtList.appendChild(refDetails);
+  }
+
+  function addNewArticle(atIdx = null) {
+    if (!sheetData) return;
+    pushUndo();
+    const arts = sheetData.articles || (sheetData.articles = []);
+    const pos = (atIdx === null) ? arts.length : atIdx;
+    arts.splice(pos, 0, {
+      idx: pos + 1, kind: 'note', rubric: null, headline: '', author: null,
+      summary: null, text: '', topics: [], bbox_norm: [], boxes: [], _polys: [],
+    });
+    selArtIdx = pos; selShapeIdx = 0;
+    markDirty(); renderArticlesList(); renderSvg();
+    document.getElementById('editor-art-' + pos)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function selectArticle(ai, si = 0, scrollText = false) {
+    selArtIdx = ai; selShapeIdx = si;
+    document.querySelectorAll('.art-card').forEach((c, i) => c.classList.toggle('selected', i === ai));
+    renderSvg();
+    if (scrollText) {
+      document.getElementById('editor-art-' + ai)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function scrollScanToArticle(ai) {
+    const art = (sheetData.articles || [])[ai];
+    if (!art) return;
+    const polys = ensureArticlePolys(art);
+    if (!polys.length) return;
+    const pts = polys[0];
+    const minX = Math.min(...pts.map(p => p[0]));
+    const minY = Math.min(...pts.map(p => p[1]));
+    const w = elWrap.clientWidth, h = elWrap.clientHeight;
+    elStage.scrollTo({
+      left: Math.max(0, minX / 1000 * w - elStage.clientWidth * 0.2),
+      top: Math.max(0, minY / 1000 * h - elStage.clientHeight * 0.2),
+      behavior: 'smooth',
+    });
+  }
+
+  // ---- Каталог и загрузка полосы ----
+  function getFilteredSheets() {
+    if (!catalog) return [];
+    const pub = elPub.value;
+    const yr = elYear.value;
+    const q = elQuickFind.value.trim().toLowerCase();
+    const draftOnly = elDraftOnly.checked;
+    return (catalog.sheets || []).filter(s => {
+      if (pub && s.pub !== pub) return false;
+      if (yr && String(s.year || '') !== yr) return false;
+      if (draftOnly && s.ext_count > 0) return false;
+      if (q) {
+        const hay = [s.scan_id, s.pub, s.date_ru, s.issue, (s.headlines || []).join(' '), s.snippet || ''].join(' ').toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function fillSheetsDropdown(preferredId = '') {
+    const list = getFilteredSheets();
+    elSheet.innerHTML = list.map(s => {
+      const tag = s.ext_count ? ` (${s.ext_count})` : ' [черновик]';
+      const ed = s.manual_edited ? ' ✓' : '';
+      return `<option value="${s.scan_id}">${s.date_ru} · ${s.pub}${s.issue ? ' ' + s.issue : ''} с.${s.page || '?'}${tag}${ed}</option>`;
+    }).join('');
+    if (preferredId) {
+      const hit = list.find(s => s.scan_id === preferredId || s.scan_id.startsWith(preferredId));
+      if (hit) elSheet.value = hit.scan_id;
+    }
+  }
+
+  async function loadCatalog() {
+    try {
+      const r = await fetch('data/catalog.json?t=' + Date.now());
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      catalog = await r.json();
+      const repo = catalog.repo || 'obmenok/oparino-research';
+      document.getElementById('modalRepoName').textContent = repo;
+
+      elPub.innerHTML = '<option value="">Все газеты</option>' +
+        (catalog.pubs || []).map(p => `<option value="${escHtml(p.name)}">${escHtml(p.name)} (${p.sheets})</option>`).join('');
+      elYear.innerHTML = '<option value="">Все годы</option>' +
+        (catalog.years || []).map(y => `<option value="${y.year}">${y.year} (${y.sheets})</option>`).join('');
+
+      const hashId = location.hash.replace(/^#/, '').trim();
+      const qsId = new URLSearchParams(location.search).get('id') || '';
+      const targetId = hashId || qsId;
+
+      fillSheetsDropdown(targetId);
+      if (targetId && (!elSheet.value || !elSheet.value.startsWith(targetId.slice(0, 8)))) {
+        await loadSheet(targetId);
+      } else if (elSheet.value) {
+        await loadSheet(elSheet.value);
+      }
+    } catch (e) {
+      setStatus('Ошибка загрузки catalog.json: ' + e.message, 'err');
+    }
+  }
+
+  async function loadSheet(scanId) {
+    if (!scanId) return;
+    if (dirty && !confirm('Есть несохранённые правки на текущей полосе. Перейти без сохранения?')) {
+      elSheet.value = curScanId;
+      return;
+    }
+    setStatus('Загрузка полосы…');
+    const id8 = scanId.slice(0, 8);
+    try {
+      const token = (localStorage.getItem(TOKEN_KEY) || '').trim();
+      const repo = (catalog && catalog.repo) || 'obmenok/oparino-research';
+      const branch = (catalog && catalog.branch) || 'main';
+      let data = null;
+      if (token && repo) {
+        const ghRes = await fetch(`https://api.github.com/repos/${repo}/contents/data/sheets/${id8}.json?ref=${branch}`, {
+          headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github.raw+json' },
+          cache: 'no-store',
+        });
+        if (ghRes.ok) data = await ghRes.json();
+      }
+      if (!data) {
+        const r = await fetch(`data/sheets/${encodeURIComponent(id8)}.json?t=${Date.now()}`);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        data = await r.json();
+      }
+      curScanId = data.scan_id || scanId;
+      sheetData = data;
+      if (!Array.isArray(sheetData.articles)) sheetData.articles = [];
+      if (sheetData.is_relevant === undefined) sheetData.is_relevant = true;
+      dirty = false;
+      undoStack = [];
+      selArtIdx = 0;
+      selShapeIdx = 0;
+      polyDraft = null;
+      cardPreviewSet.clear();
+
+      elSheetTitle.textContent = `${data.pub} · ${data.date_ru}${data.issue ? ' · ' + data.issue : ''}`;
+      elViewPublic.href = `sheet.html?id=${encodeURIComponent(curScanId)}`;
+      elImg.src = data.scan_url || '';
+      if (history.replaceState) history.replaceState(null, '', `#${curScanId}`);
+      renderArticlesList();
+      renderSvg();
+      setStatus('Готово', 'ok');
+    } catch (e) {
+      setStatus('Ошибка: ' + e.message, 'err');
+    }
+  }
+
+  // ---- Сохранение в GitHub (Contents API) ----
+  async function saveToGitHub() {
+    const token = (localStorage.getItem(TOKEN_KEY) || '').trim();
+    if (!token) { openTokenModal(); return; }
+    if (!sheetData) return;
+
+    const btn = document.getElementById('btnSaveGh');
+    btn.disabled = true;
+    setStatus('Сохраняю в GitHub…');
+
+    try {
+      syncBoxesFromPolys(sheetData);
+      sheetData.manual_edited = true;
+      sheetData.updated_at = new Date().toISOString();
+
+      const cleanData = JSON.parse(JSON.stringify(sheetData, (k, v) => (k === '_polys' || k === '_textH') ? undefined : v));
+      const jsonStr = JSON.stringify(cleanData, null, 2);
+      const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
+
+      const repo = (catalog && catalog.repo) || 'obmenok/oparino-research';
+      const branch = (catalog && catalog.branch) || 'main';
+      const id8 = curScanId.slice(0, 8);
+      const apiPath = `https://api.github.com/repos/${repo}/contents/data/sheets/${id8}.json`;
+
+      let sha = null;
+      const getRes = await fetch(`${apiPath}?ref=${branch}`, {
+        headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' },
+        cache: 'no-store',
+      });
+      if (getRes.ok) {
+        const meta = await getRes.json();
+        sha = meta.sha;
+      }
+
+      const body = {
+        message: `Manual edit sheet ${id8} (${sheetData.pub}, ${sheetData.date_ru}) via web admin`,
+        content: b64,
+        branch,
+      };
+      if (sha) body.sha = sha;
+
+      const putRes = await fetch(apiPath, {
+        method: 'PUT',
+        headers: {
+          'Authorization': 'Bearer ' + token,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+      if (!putRes.ok) {
+        const errJson = await putRes.json().catch(() => ({}));
+        throw new Error(`HTTP ${putRes.status}: ${errJson.message || 'ошибка доступа (проверьте права Contents: Read & write)'}`);
+      }
+      dirty = false;
+      setStatus(`Сохранено в GitHub ✓ (${id8}) — каталог пересоберётся за ~30 с`, 'ok');
+      renderArticlesList();
+    } catch (e) {
+      setStatus('Ошибка GitHub: ' + e.message, 'err');
+      alert('Не удалось сохранить в GitHub:\n' + e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // ---- События панели и горячие клавиши ----
+  function refreshFilterAndMaybeLoad() {
+    fillSheetsDropdown(curScanId);
+    if (elSheet.value && elSheet.value !== curScanId) loadSheet(elSheet.value);
+  }
+  elPub.onchange = refreshFilterAndMaybeLoad;
+  elYear.onchange = refreshFilterAndMaybeLoad;
+  elDraftOnly.onchange = refreshFilterAndMaybeLoad;
+  let findTimer = null;
+  elQuickFind.oninput = () => {
+    clearTimeout(findTimer);
+    findTimer = setTimeout(() => fillSheetsDropdown(curScanId), 180);
+  };
+  elSheet.onchange = () => loadSheet(elSheet.value);
+  elIrrel.onchange = () => {
+    if (!sheetData) return;
+    sheetData.is_relevant = !elIrrel.checked;
+    markDirty();
+    renderArticlesList();
+  };
+
+  function keepCardAnchored(anchorIdx, fn) {
+    const oldEl = document.getElementById('editor-art-' + anchorIdx);
+    const listTop = elArtList.getBoundingClientRect().top;
+    const oldRelY = oldEl ? (oldEl.getBoundingClientRect().top - listTop) : 12;
+    fn();
+    const newEl = document.getElementById('editor-art-' + anchorIdx);
+    if (newEl) {
+      const newRelY = newEl.getBoundingClientRect().top - elArtList.getBoundingClientRect().top;
+      elArtList.scrollTop += (newRelY - oldRelY);
+    }
+  }
+
+  document.querySelectorAll('.draw-bar [data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  document.getElementById('btnAddArtTop').onclick = () => addNewArticle();
+  document.getElementById('btnTogglePreview').onclick = (e) => {
+    const anchorIdx = selArtIdx >= 0 ? selArtIdx : 0;
+    keepCardAnchored(anchorIdx, () => {
+      previewMode = !previewMode;
+      e.target.classList.toggle('active', previewMode);
+      renderArticlesList();
+    });
+  };
+  elBtnAnchors.onclick = () => {
+    showAnchors = !showAnchors;
+    elBtnAnchors.classList.toggle('active', showAnchors);
+    renderSvg();
+  };
+  document.getElementById('btnDelShape').onclick = () => {
+    if (!sheetData) return;
+    const art = (sheetData.articles || [])[selArtIdx];
+    if (!art) return;
+    const polys = ensureArticlePolys(art);
+    if (!polys.length) return;
+    pushUndo();
+    polys.splice(selShapeIdx, 1);
+    selShapeIdx = Math.max(0, selShapeIdx - 1);
+    markDirty(); renderSvg(); renderArticlesList();
+  };
+  document.getElementById('btnUndo').onclick = () => {
+    if (!undoStack.length || !sheetData) return;
+    sheetData.articles = JSON.parse(undoStack.pop());
+    selArtIdx = clamp(selArtIdx, 0, Math.max(0, sheetData.articles.length - 1));
+    selShapeIdx = 0;
+    markDirty(); renderArticlesList(); renderSvg();
+  };
+
+  function applyZoom(z) {
+    zoom = clamp(z, 70, 380);
+    elWrap.style.width = zoom + '%';
+    elZoomLbl.textContent = zoom + '%';
+  }
+  document.getElementById('btnZoomIn').onclick = () => applyZoom(zoom + 30);
+  document.getElementById('btnZoomOut').onclick = () => applyZoom(zoom - 30);
+  elStage.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) { e.preventDefault(); applyZoom(zoom + (e.deltaY < 0 ? 25 : -25)); }
+  }, { passive: false });
+
+  document.getElementById('btnSaveGh').onclick = saveToGitHub;
+  document.getElementById('btnDownload').onclick = () => {
+    if (!sheetData) return;
+    syncBoxesFromPolys(sheetData);
+    sheetData.manual_edited = true;
+    const clean = JSON.parse(JSON.stringify(sheetData, (k, v) => (k === '_polys' || k === '_textH') ? undefined : v));
+    const blob = new Blob([JSON.stringify(clean, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${curScanId.slice(0, 8)}.json`;
+    a.click();
+  };
+
+  window.addEventListener('beforeunload', (e) => {
+    if (dirty) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  const elModal = document.getElementById('tokenModal');
+  const elInpToken = document.getElementById('inpToken');
+  function openTokenModal() {
+    elInpToken.value = localStorage.getItem(TOKEN_KEY) || '';
+    elModal.classList.add('open');
+    elInpToken.focus();
+  }
+  document.getElementById('btnToken').onclick = openTokenModal;
+  document.getElementById('btnTokenCancel').onclick = () => elModal.classList.remove('open');
+  document.getElementById('btnTokenClear').onclick = () => {
+    localStorage.removeItem(TOKEN_KEY);
+    elInpToken.value = '';
+    elModal.classList.remove('open');
+    setStatus('Токен удалён');
+  };
+  document.getElementById('btnTokenSave').onclick = () => {
+    const v = elInpToken.value.trim();
+    if (v) localStorage.setItem(TOKEN_KEY, v);
+    elModal.classList.remove('open');
+    setStatus('Токен сохранён в браузере ✓', 'ok');
+  };
+
+  window.addEventListener('keydown', (e) => {
+    const inInput = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      saveToGitHub();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !inInput) {
+      e.preventDefault();
+      document.getElementById('btnUndo').click();
+      return;
+    }
+    if (e.code === 'Space' && !inInput) {
+      spaceDown = true;
+      elSvg.classList.add('mode-pan');
+      e.preventDefault();
+    }
+    if (e.key === 'Escape') {
+      polyDraft = null;
+      setMode('edit');
+    }
+    if (e.key === 'Enter' && mode === 'poly' && polyDraft) {
+      e.preventDefault();
+      finishOrthoPoly();
+    }
+    if (e.key === 'Delete' && !inInput && mode === 'edit') {
+      document.getElementById('btnDelShape').click();
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      spaceDown = false;
+      elSvg.classList.remove('mode-pan', 'panning');
+    }
+  });
+
+  loadCatalog();
+})();
+</script>
+</body>
+</html>

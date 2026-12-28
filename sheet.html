@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Просмотр полосы — Опаринский край в прессе</title>
+  <link rel="stylesheet" href="assets/archive.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">
+        <strong>Опаринский край в прессе</strong>
+        <span>← вернуться к каталогу</span>
+      </a>
+      <div class="nav-links">
+        <a href="research/index.html">Разборы</a>
+        <a class="btn-tool" id="nav-prev" href="#" style="display:none">← Пред. полоса</a>
+        <a class="btn-tool" id="nav-next" href="#" style="display:none">След. полоса →</a>
+        <a class="btn-tool" id="nav-edit" href="admin.html" title="Открыть эту полосу в онлайн-редакторе">✎ Редактировать</a>
+        <button class="btn-tool" onclick="bumpFont(-1)">A−</button>
+        <button class="btn-tool" onclick="bumpFont(1)">A+</button>
+        <button class="btn-tool" onclick="toggleTheme()">Тема</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap-wide">
+    <div class="sheet-head">
+      <div>
+        <h1 id="sheet-title">Загрузка полосы...</h1>
+        <div class="sheet-sub" id="sheet-sub"></div>
+      </div>
+      <div class="nav-links" id="ext-links"></div>
+    </div>
+
+    <div class="reader-grid">
+      <section class="viewer-box" id="viewer-box">
+        <div class="viewer-bar">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn-tool active" id="tab-full">Вся полоса</button>
+            <button class="btn-tool" id="tab-clips" style="display:none">Вырезки</button>
+          </div>
+          <div id="zoom-controls" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+            <button class="btn-tool" id="z-out" title="Отдалить">−</button>
+            <span id="z-label" style="min-width:44px;text-align:center">100%</span>
+            <button class="btn-tool" id="z-in" title="Приблизить">+</button>
+            <button class="btn-tool" id="z-fit">Подогнать</button>
+            <button class="btn-tool" id="z-zones">Рамки</button>
+            <a class="btn-tool" id="z-orig" href="#" target="_blank" rel="noopener">Оригинал ↗</a>
+          </div>
+        </div>
+        <div class="viewer-stage" id="viewer-stage">
+          <div class="scan-wrap" id="scan-wrap">
+            <img id="scan-img" alt="Скан полосы">
+            <svg class="scan-overlay" id="scan-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+          </div>
+        </div>
+        <div class="clips-stage" id="clips-stage" style="display:none"></div>
+      </section>
+
+      <section class="text-box" id="text-box">
+        <p>Загрузка материалов...</p>
+      </section>
+    </div>
+  </main>
+
+  <script src="assets/common.js"></script>
+  <script src="assets/sheet.js"></script>
+</body>
+</html>
