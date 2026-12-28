@@ -1,0 +1,1498 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Редактор аналитических разборов — Опаринский край в прессе</title>
+<link rel="stylesheet" href="assets/archive.css">
+<style>
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { display: flex; flex-direction: column; height: 100vh; }
+
+  .admin-bar {
+    flex-shrink: 0; z-index: 60;
+    background: var(--surface); border-bottom: 2px solid var(--accent);
+    padding: 7px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+    font-family: var(--font-sans); font-size: 13px;
+  }
+  .admin-bar strong {
+    font-family: var(--font-serif); font-size: 16px; color: var(--accent);
+    margin-right: 4px; white-space: nowrap;
+  }
+  .admin-bar select, .admin-bar input[type="text"], .admin-bar input[type="password"] {
+    background: var(--surface-alt); color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 4px 8px; font-size: 13px; font-family: var(--font-sans);
+  }
+  .btn-primary {
+    background: var(--accent); color: #fff; border: 1px solid var(--accent);
+    border-radius: 5px; padding: 5px 12px; cursor: pointer; font-weight: 600; font-size: 13px; white-space: nowrap;
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-primary:disabled { opacity: 0.55; cursor: default; }
+  .btn-tool { white-space: nowrap; }
+  .btn-tool.active { background: var(--accent-2); color: #fff; border-color: var(--accent-2); }
+  .mode-group {
+    display: inline-flex; border: 1px solid var(--border); border-radius: 5px; overflow: hidden;
+  }
+  .mode-group .btn-tool {
+    border: 0; border-radius: 0; margin: 0; padding: 4px 10px;
+  }
+  .mode-group .btn-tool + .btn-tool { border-left: 1px solid var(--border); }
+
+  .status-pill {
+    font-size: 12px; padding: 3px 9px; border-radius: 99px; white-space: nowrap;
+    background: var(--surface-alt); color: var(--muted); border: 1px solid var(--border);
+  }
+  .status-pill.dirty { background: #fff3cd; color: #7c4d00; border-color: #f0c36d; }
+  .status-pill.ok { background: #e6f4ea; color: #137333; border-color: #a8dab5; }
+  .status-pill.err { background: #fce8e6; color: #c5221f; border-color: #f28b82; }
+
+  .ra-workspace {
+    flex: 1; min-height: 0; width: 100%;
+    display: grid; grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 10px; padding: 10px 12px; overflow: hidden;
+  }
+  .ra-workspace.meta-collapsed { grid-template-columns: minmax(0, 1fr) 0px; gap: 0; }
+  .ra-workspace.meta-collapsed .meta-panel { display: none; }
+  @media (max-width: 1050px) {
+    html, body { overflow: auto; height: auto; display: block; }
+    .ra-workspace { grid-template-columns: 1fr; height: auto; overflow: visible; }
+    .editor-pane { min-height: 70vh; }
+  }
+
+  .editor-pane {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+  .sub-toolbar {
+    flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 7px 10px; background: var(--surface-alt); border-bottom: 1px solid var(--border);
+    font-family: var(--font-sans); font-size: 12.5px;
+  }
+  .sub-toolbar select, .sub-toolbar input[type="text"] {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 3px 7px; font-size: 12.5px; font-family: var(--font-sans);
+  }
+  .fmt-sep { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
+  .tb-hint { color: var(--muted); font-size: 11.5px; margin-left: auto; }
+
+  .visual-stage {
+    flex: 1; min-height: 0; position: relative; background: #faf8f4;
+  }
+  .visual-stage iframe {
+    width: 100%; height: 100%; border: 0; display: block; background: #faf8f4;
+  }
+
+  .code-stage {
+    flex: 1; min-height: 0; display: none;
+    grid-template-columns: 1fr 1fr; gap: 0;
+  }
+  .code-stage.active { display: grid; }
+  .code-stage.preview-hidden { grid-template-columns: 1fr; }
+  .code-stage.preview-hidden .code-preview-col { display: none; }
+  .code-editor-col {
+    display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border);
+  }
+  .code-editor-col textarea {
+    flex: 1; width: 100%; min-height: 0; resize: none; border: 0; outline: none;
+    padding: 12px; font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font-size: 12.5px; line-height: 1.5; background: var(--bg); color: var(--text);
+    tab-size: 2;
+  }
+  .code-preview-col { display: flex; flex-direction: column; min-height: 0; background: #faf8f4; }
+  .code-preview-col iframe { flex: 1; width: 100%; border: 0; display: block; background: #faf8f4; }
+
+  .meta-panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    font-family: var(--font-sans); font-size: 13px;
+  }
+  .meta-head {
+    flex-shrink: 0; padding: 9px 12px; background: var(--surface-alt);
+    border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between;
+  }
+  .meta-head strong { font-size: 14px; color: var(--text); }
+  .meta-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .field-lbl {
+    display: block; font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px;
+  }
+  .meta-body input[type="text"], .meta-body textarea {
+    width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 13px;
+  }
+  .meta-body textarea { resize: vertical; line-height: 1.45; }
+  .meta-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .meta-check {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    background: var(--surface-alt); border: 1px solid var(--border); border-radius: 5px;
+    cursor: pointer; font-weight: 600;
+  }
+  .meta-box-sep { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+  .meta-note { font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+  .modal-bg {
+    display: none; position: fixed; inset: 0; z-index: 200;
+    background: rgba(0, 0, 0, 0.55); align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal-box {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    max-width: 620px; width: 100%; max-height: 86vh; display: flex; flex-direction: column;
+    padding: 18px 20px; font-family: var(--font-sans); font-size: 13.5px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  }
+  .modal-box.wide { max-width: 860px; }
+  .modal-box h3 { margin: 0 0 10px; color: var(--accent); font-family: var(--font-serif); font-size: 19px; }
+  .modal-scroll { overflow-y: auto; flex: 1; min-height: 0; padding-right: 4px; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+  .modal-box input[type="text"], .modal-box input[type="password"], .modal-box textarea {
+    width: 100%; padding: 7px 9px; margin-bottom: 10px;
+    border: 1px solid var(--border); border-radius: 5px; background: var(--bg); color: var(--text);
+    font-family: var(--font-sans); font-size: 13.5px;
+  }
+  .modal-box ol { margin: 8px 0 14px; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+  .diff-item {
+    border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; overflow: hidden;
+  }
+  .diff-item-head {
+    background: var(--surface-alt); padding: 6px 10px; font-size: 12px; font-weight: 700;
+    color: var(--muted); display: flex; justify-content: space-between; align-items: center;
+  }
+  .diff-cols { display: grid; grid-template-columns: 1fr 1fr; }
+  .diff-before { background: #fdf2f2; color: #4a1515; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; border-right: 1px solid var(--border); white-space: pre-wrap; word-break: break-word; }
+  .diff-after { background: #effaf2; color: #123c1f; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
+  html[data-theme="dark"] .diff-before { background: #341d1d; color: #f6c9c9; }
+  html[data-theme="dark"] .diff-after { background: #193122; color: #c4f0d0; }
+</style>
+</head>
+<body>
+
+<div class="admin-bar">
+  <strong>✎ Редактор обзоров</strong>
+  <a class="btn-tool" href="admin.html" style="text-decoration:none" title="Перейти в редактор газетных полос">📰 Полосы</a>
+  <select id="selStudy" title="Выбрать аналитический обзор" style="max-width:340px"></select>
+  <button class="btn-tool" id="btnNewStudy" type="button" title="Добавить новый обзор или загрузить HTML-файл">+ Новый обзор</button>
+  <div class="mode-group" role="group" aria-label="Режим редактирования">
+    <button class="btn-tool active" id="btnModeVisual" type="button">✍ Безопасный текст</button>
+    <button class="btn-tool" id="btnModeCode" type="button">&lt;/&gt; HTML-код + превью</button>
+  </div>
+  <span class="status-pill" id="statusPill">Загрузка…</span>
+  <div style="margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+    <button class="btn-tool" id="btnDiff" type="button" title="Посмотреть список всех правок перед сохранением">👁 Изменения (0)</button>
+    <a class="btn-tool" id="btnViewPublic" href="research/index.html" target="_blank" style="text-decoration:none">На сайте ↗</a>
+    <button class="btn-tool" id="btnToken" type="button">🔑 GitHub токен</button>
+    <button class="btn-tool" id="btnDownload" type="button" title="Скачать отредактированный HTML на диск">⬇ HTML</button>
+    <button class="btn-primary" id="btnSaveGh" type="button" title="Ctrl+S — сохранить в GitHub и пересобрать сайт">💾 Сохранить в GitHub</button>
+  </div>
+</div>
+
+<div class="ra-workspace" id="workspace">
+  <!-- Левая/основная область редактирования -->
+  <div class="editor-pane">
+    <!-- Панель для визуального режима -->
+    <div class="sub-toolbar" id="visualToolbar">
+      <select id="selSection" title="Быстрый переход к разделу" style="max-width:220px">
+        <option value="">Перейти к разделу…</option>
+      </select>
+      <span class="fmt-sep"></span>
+      <button class="btn-tool" data-cmd="bold" type="button" title="Жирный (Ctrl+B)"><b>Ж</b></button>
+      <button class="btn-tool" data-cmd="italic" type="button" title="Курсив (Ctrl+I)"><i>К</i></button>
+      <button class="btn-tool" id="btnQuotes" type="button" title="Обернуть выделение в кавычки «…»">«…»</button>
+      <button class="btn-tool" id="btnDash" type="button" title="Вставить длинное тире —">—</button>
+      <button class="btn-tool" id="btnNbsp" type="button" title="Вставить неразрывный пробел">nbsp</button>
+      <button class="btn-tool" id="btnLink" type="button" title="Вставить или изменить ссылку">🔗 Ссылка</button>
+      <button class="btn-tool" data-cmd="removeFormat" type="button" title="Очистить лишнее форматирование">🧹</button>
+      <button class="btn-tool" data-cmd="undo" type="button" title="Отменить правку текста (Ctrl+Z)">↶</button>
+      <span class="fmt-sep"></span>
+      <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer" title="Разблокировать также правку текстов газетных первоисточников в разделе 8">
+        <input type="checkbox" id="chkEditSources"> Первоисточники (разд. 8)
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer" title="Подсвечивать зелёной полосой изменённые в этой сессии блоки">
+        <input type="checkbox" id="chkShowMarks" checked> Подсветка правок
+      </label>
+      <button class="btn-tool" id="btnToggleMeta" type="button" style="margin-left:auto" title="Показать/скрыть панель карточки каталога">Карточка ▸</button>
+    </div>
+
+    <!-- Панель для режима HTML-кода -->
+    <div class="sub-toolbar" id="codeToolbar" style="display:none">
+      <select id="selCodeSection" title="Перейти к разделу в коде" style="max-width:200px">
+        <option value="">К разделу в HTML…</option>
+      </select>
+      <input type="text" id="inpCodeFind" placeholder="Поиск по HTML…" style="width:180px">
+      <button class="btn-tool" id="btnCodeFindNext" type="button">Найти далее</button>
+      <span class="fmt-sep"></span>
+      <button class="btn-tool" id="btnRefreshPreview" type="button" title="Обновить правое окно предпросмотра">↻ Обновить превью</button>
+      <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+        <input type="checkbox" id="chkShowCodePreview" checked> Превью справа
+      </label>
+      <span class="tb-hint" id="codeAssetHint">Base64-графика свёрнута автоматически</span>
+      <button class="btn-tool" id="btnToggleMeta2" type="button">Карточка ▸</button>
+    </div>
+
+    <!-- Визуальный iframe -->
+    <div class="visual-stage" id="visualStage">
+      <iframe id="visualFrame" title="Визуальный редактор обзора"></iframe>
+    </div>
+
+    <!-- HTML-код + превью -->
+    <div class="code-stage" id="codeStage">
+      <div class="code-editor-col">
+        <textarea id="codeTextarea" spellcheck="false" placeholder="HTML-код исследования…"></textarea>
+      </div>
+      <div class="code-preview-col">
+        <iframe id="codePreviewFrame" title="Предпросмотр HTML"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <!-- Правая панель: карточка обзора в каталоге (data/research.json) -->
+  <aside class="meta-panel" id="metaPanel">
+    <div class="meta-head">
+      <strong>Карточка в каталоге</strong>
+      <span id="metaFileBadge" style="font-size:11.5px;color:var(--muted)"></span>
+    </div>
+    <div class="meta-body">
+      <label class="meta-check">
+        <input type="checkbox" id="mPublished" checked>
+        <span>Опубликован на сайте</span>
+      </label>
+
+      <div>
+        <label class="field-lbl" for="mTitle">Заголовок карточки</label>
+        <textarea id="mTitle" rows="2"></textarea>
+      </div>
+
+      <div>
+        <label class="field-lbl" for="mSubtitle">Аннотация / подзаголовок</label>
+        <textarea id="mSubtitle" rows="4"></textarea>
+      </div>
+
+      <div class="meta-row-2">
+        <div>
+          <label class="field-lbl" for="mPeriod">Период</label>
+          <input type="text" id="mPeriod" placeholder="1908–1990">
+        </div>
+        <div>
+          <label class="field-lbl" for="mEdition">Редакция</label>
+          <input type="text" id="mEdition" placeholder="Редакция 3.0">
+        </div>
+      </div>
+
+      <div>
+        <label class="field-lbl" for="mStats">Плашки статистики (по одной в строке)</label>
+        <textarea id="mStats" rows="4" placeholder="64 газетных первоисточника&#10;30 выверены по сканам"></textarea>
+      </div>
+
+      <div>
+        <label class="field-lbl" for="mTags">Теги (через запятую)</label>
+        <input type="text" id="mTags" placeholder="животноводство, овцеводство, экономика колхозов">
+      </div>
+
+      <hr class="meta-box-sep">
+
+      <div>
+        <label class="field-lbl">Замена файла обзора</label>
+        <input type="file" id="inpReplaceFile" accept=".html,.htm" style="display:none">
+        <button class="btn-tool" id="btnReplaceHtml" type="button" style="width:100%">⬆ Загрузить новый HTML с диска</button>
+        <div class="meta-note" style="margin-top:6px">
+          При загрузке локального HTML ссылки <code>127.0.0.1:8090</code> автоматически переводятся на <code>../sheet.html?</code>, а верхняя навигация архива добавляется сама.
+        </div>
+      </div>
+
+      <hr class="meta-box-sep">
+
+      <div class="meta-note">
+        <b>Как работает безопасный режим:</b><br>
+        Кликните по любому абзацу, заголовку или ячейке таблицы и правьте текст как в документе. Ссылки-бейджи <b>А5 / Б6 / Л5</b> защищены от случайного удаления. Графики, скрипты и оглавление не затрагиваются.
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- Модалка просмотра изменений (Diff) -->
+<div class="modal-bg" id="diffModal">
+  <div class="modal-box wide">
+    <h3>Изменения в текущей сессии</h3>
+    <div class="modal-scroll" id="diffBody"></div>
+    <div class="modal-actions">
+      <button class="btn-tool" id="btnResetEdits" type="button" style="margin-right:auto;color:#b02a37">Откатить текстовые правки</button>
+      <button class="btn-tool" id="btnDiffClose" type="button">Закрыть</button>
+      <button class="btn-primary" id="btnDiffSave" type="button">💾 Сохранить в GitHub</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модалка добавления нового обзора -->
+<div class="modal-bg" id="newStudyModal">
+  <div class="modal-box">
+    <h3>Добавить аналитический обзор</h3>
+    <div class="modal-scroll">
+      <label class="field-lbl" for="nSlug">Имя файла (латиница, цифры, _ или -)</label>
+      <input type="text" id="nSlug" placeholder="02_lespromhoz_1930_1960">
+      <label class="field-lbl" for="nTitle">Заголовок обзора</label>
+      <input type="text" id="nTitle" placeholder="Название исследования">
+      <label class="field-lbl" for="nSubtitle">Краткое описание для карточки</label>
+      <textarea id="nSubtitle" rows="3" placeholder="О чём исследование и на каких источниках построено…"></textarea>
+      <div class="meta-row-2">
+        <div>
+          <label class="field-lbl" for="nPeriod">Период</label>
+          <input type="text" id="nPeriod" placeholder="1930–1960">
+        </div>
+        <div>
+          <label class="field-lbl" for="nEdition">Редакция</label>
+          <input type="text" id="nEdition" value="Редакция 1.0">
+        </div>
+      </div>
+      <label class="field-lbl" for="nFile">Готовый HTML-файл с диска (необязательно — иначе создастся шаблон)</label>
+      <input type="file" id="nFile" accept=".html,.htm" style="margin-bottom:8px">
+    </div>
+    <div class="modal-actions">
+      <button class="btn-tool" id="btnNewCancel" type="button">Отмена</button>
+      <button class="btn-primary" id="btnNewCreate" type="button">Создать и открыть в редакторе</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модалка настройки GitHub токена (общий токен с admin.html) -->
+<div class="modal-bg" id="tokenModal">
+  <div class="modal-box">
+    <h3>Подключение к GitHub (сохранение прямо из браузера)</h3>
+    <p style="margin:0 0 8px;color:var(--muted);font-size:13px">Используется тот же токен, что и в редакторе полос (<code>admin.html</code>). Хранится <b>только в localStorage</b> вашего браузера для репозитория <code id="modalRepoName">obmenok/oparino-research</code>.</p>
+    <ol>
+      <li>Откройте <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → Fine-grained tokens → New</a>.</li>
+      <li>В <b>Repository access</b> выберите <b>Only select repositories → obmenok/oparino-research</b>.</li>
+      <li>В <b>Permissions → Repository permissions → Contents</b> выберите <b>Read and write</b>, нажмите Generate token и вставьте ниже.</li>
+    </ol>
+    <input type="password" id="inpToken" placeholder="github_pat_... или ghp_...">
+    <div class="modal-actions">
+      <button class="btn-tool" id="btnTokenClear" type="button">Удалить токен</button>
+      <button class="btn-tool" id="btnTokenCancel" type="button">Отмена</button>
+      <button class="btn-primary" id="btnTokenSave" type="button">Сохранить токен</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/common.js"></script>
+<script>
+(() => {
+  const TOKEN_KEY = 'oparino_research_gh_token';
+  let repoSlug = 'obmenok/oparino-research';
+  let repoBranch = 'main';
+
+  let researchList = [];
+  let origResearchJson = '';
+  let curStudyIdx = -1;
+
+  // Состояние HTML текущего обзора
+  let originalHtml = '';     // исходный HTML на сервере/GitHub
+  let workingHtml = '';      // текущая базовая версия HTML (обновляется при переходе из кода / загрузке файла)
+  let htmlModifiedExternally = false; // true если правили в режиме HTML-кода или загрузили новый файл
+  let editorMode = 'visual'; // 'visual' | 'code'
+  let editSources = false;
+  let showEditMarks = true;
+  let metaDirty = false;
+  let isNewFile = false;
+
+  // Правки визуального режима: Map<number, { beforeHtml, afterHtml, beforeText, afterText, label }>
+  let pendingEdits = new Map();
+  let baselineBlockHtml = new Map();
+  let baselineBlockText = new Map();
+  let baselineBlockLabel = new Map();
+
+  // Свёрнутые base64 data URI для режима кода
+  let base64Vault = [];
+
+  // Элементы UI
+  const elSelStudy = document.getElementById('selStudy');
+  const elStatus = document.getElementById('statusPill');
+  const elBtnDiff = document.getElementById('btnDiff');
+  const elViewPublic = document.getElementById('btnViewPublic');
+  const elWorkspace = document.getElementById('workspace');
+  const elVisualToolbar = document.getElementById('visualToolbar');
+  const elCodeToolbar = document.getElementById('codeToolbar');
+  const elVisualStage = document.getElementById('visualStage');
+  const elCodeStage = document.getElementById('codeStage');
+  const elVisualFrame = document.getElementById('visualFrame');
+  const elCodeTextarea = document.getElementById('codeTextarea');
+  const elCodePreview = document.getElementById('codePreviewFrame');
+  const elSelSection = document.getElementById('selSection');
+  const elSelCodeSection = document.getElementById('selCodeSection');
+  const elCodeAssetHint = document.getElementById('codeAssetHint');
+  const elMetaFileBadge = document.getElementById('metaFileBadge');
+
+  const elMPub = document.getElementById('mPublished');
+  const elMTitle = document.getElementById('mTitle');
+  const elMSub = document.getElementById('mSubtitle');
+  const elMPeriod = document.getElementById('mPeriod');
+  const elMEdition = document.getElementById('mEdition');
+  const elMStats = document.getElementById('mStats');
+  const elMTags = document.getElementById('mTags');
+
+  // ---- Утилиты ----
+  function setStatus(msg, cls) {
+    elStatus.textContent = msg;
+    elStatus.className = 'status-pill' + (cls ? ' ' + cls : '');
+  }
+
+  function hasAnyUnsaved() {
+    return pendingEdits.size > 0 || htmlModifiedExternally || metaDirty || isNewFile;
+  }
+
+  function refreshBadges() {
+    const n = pendingEdits.size + (htmlModifiedExternally ? 1 : 0) + (metaDirty ? 1 : 0);
+    elBtnDiff.textContent = `👁 Изменения (${n})`;
+    elBtnDiff.classList.toggle('active', n > 0);
+    if (hasAnyUnsaved()) {
+      const parts = [];
+      if (pendingEdits.size) parts.push(`текст: ${pendingEdits.size}`);
+      if (htmlModifiedExternally) parts.push('HTML-код');
+      if (metaDirty) parts.push('карточка');
+      if (isNewFile) parts.push('новый файл');
+      setStatus('Есть правки (' + parts.join(', ') + ')', 'dirty');
+    } else {
+      setStatus('Готово', 'ok');
+    }
+  }
+
+  function utf8ToBase64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return btoa(bin);
+  }
+
+  // ---- Безопасный сбор редактируемых блоков (одинаковый для cleanDoc и iframe) ----
+  const PROSE_SELECTOR = [
+    '.doc-kicker', '.doc-header h1', '.doc-subtitle',
+    '.callout-title', '.callout p', '.reader-tip > span:last-child',
+    'section h2', 'section h3', 'section h4',
+    'section p', 'section li', 'section blockquote',
+    '.figure-label', 'figcaption',
+    'table th', 'table td', '.lit-body'
+  ].join(', ');
+
+  const SOURCE_SELECTOR = [
+    '.source-card .src-citation',
+    '.source-card .art-rubric',
+    '.source-card .art-headline',
+    '.source-card .art-byline',
+    '.source-card .newspaper-text p',
+    '.source-card .source-table-wrap th',
+    '.source-card .source-table-wrap td'
+  ].join(', ');
+
+  function isExcludedElement(el) {
+    if (!el || el.nodeType !== 1) return true;
+    if (el.closest('nav.archive-site-nav, aside.toc-sidebar, svg, script, style, button, .source-controls, .source-meta-bar, .source-backrefs, .source-footer-actions, .floating-return, .doc-stats-strip, .lightbox')) {
+      return true;
+    }
+    if (el.querySelector('svg, img, table, details, figure, iframe, canvas, script')) {
+      return true;
+    }
+    return false;
+  }
+
+  function collectEditableItems(doc) {
+    const root = doc.body;
+    if (!root) return [];
+    const seen = new Set();
+    const rawItems = [];
+
+    root.querySelectorAll(PROSE_SELECTOR).forEach(el => {
+      if (seen.has(el) || isExcludedElement(el)) return;
+      if (el.closest('.source-card')) return;
+      seen.add(el);
+      rawItems.push({ el, zone: 'prose' });
+    });
+
+    root.querySelectorAll(SOURCE_SELECTOR).forEach(el => {
+      if (seen.has(el) || isExcludedElement(el)) return;
+      seen.add(el);
+      rawItems.push({ el, zone: 'source' });
+    });
+
+    // Оставляем только листовые редактируемые блоки (без вложенных contenteditable)
+    const setAll = new Set(rawItems.map(x => x.el));
+    const filtered = rawItems.filter(item => {
+      for (const other of setAll) {
+        if (other !== item.el && item.el.contains(other)) return false;
+      }
+      return true;
+    });
+
+    return filtered;
+  }
+
+  function describeBlock(el, zone) {
+    const tag = el.tagName.toLowerCase();
+    const sec = el.closest('section[id], header[id], details[id]');
+    const secId = sec ? ('#' + sec.id) : '';
+    const prefix = zone === 'source' ? 'Источник' : 'Текст';
+    return `${prefix} <${tag}> ${secId}`.trim();
+  }
+
+  function sanitizeEditedInnerHtml(liveEl) {
+    const clone = liveEl.cloneNode(true);
+    // Снимаем временные подсветки поиска <mark class="search-hit">
+    clone.querySelectorAll('mark.search-hit').forEach(m => {
+      m.replaceWith(document.createTextNode(m.textContent));
+    });
+    clone.querySelectorAll('*').forEach(node => {
+      node.removeAttribute('contenteditable');
+      node.removeAttribute('spellcheck');
+      node.removeAttribute('data-ra-id');
+      node.removeAttribute('data-ra-zone');
+      node.removeAttribute('data-ra-dirty');
+      if (node.classList && node.classList.contains('flash-highlight')) {
+        node.classList.remove('flash-highlight');
+      }
+      if (node.matches && node.matches('a.cite, a.lit-ref')) {
+        if (/^(cite|lit)-ref-\d+$/.test(node.id || '')) node.removeAttribute('id');
+      }
+      if (node.getAttribute('style') === '') node.removeAttribute('style');
+      if (node.getAttribute('class') === '') node.removeAttribute('class');
+    });
+    clone.normalize();
+    return clone.innerHTML;
+  }
+
+  function parseCleanDoc(htmlStr) {
+    return new DOMParser().parseFromString(htmlStr, 'text/html');
+  }
+
+  function buildCleanHtmlFromVisual() {
+    if (pendingEdits.size === 0) return workingHtml;
+    const doc = parseCleanDoc(workingHtml);
+    const items = collectEditableItems(doc);
+    pendingEdits.forEach((edit, id) => {
+      if (items[id]) {
+        items[id].el.innerHTML = edit.afterHtml;
+      }
+    });
+    return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+  }
+
+  // ---- Сворачивание / восстановление base64-картинок для режима кода ----
+  function foldBase64(htmlStr) {
+    base64Vault = [];
+    const folded = htmlStr.replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\r\n]{1000,}/g, (match) => {
+      const idx = base64Vault.length + 1;
+      base64Vault.push(match);
+      return `[[BASE64_ASSET_${idx}]]`;
+    });
+    elCodeAssetHint.textContent = base64Vault.length
+      ? `Свёрнуто base64-изображений: ${base64Vault.length} (восстановятся автоматически)`
+      : 'Встроенных base64-изображений нет';
+    return folded;
+  }
+
+  function unfoldBase64(codeStr) {
+    return codeStr.replace(/\[\[BASE64_ASSET_(\d+)\]\]/g, (full, numStr) => {
+      const idx = parseInt(numStr, 10) - 1;
+      return (idx >= 0 && idx < base64Vault.length) ? base64Vault[idx] : full;
+    });
+  }
+
+  // ---- Нормализация импортируемого локального HTML ----
+  const RESEARCH_TOPBAR_CSS = `
+.archive-site-nav {
+  background: #ffffff;
+  border-bottom: 1px solid #dfd7c9;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 13.5px;
+}
+.archive-site-nav-inner {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 9px 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+}
+.archive-site-nav a { color: #184e77; text-decoration: none; font-weight: 500; }
+.archive-site-nav a:hover { color: #7c2529; text-decoration: underline; }
+.archive-site-brand { display: flex; align-items: baseline; gap: 8px; color: #1f1d1a !important; }
+.archive-site-brand strong { font-family: Georgia, "Times New Roman", serif; font-size: 16.5px; color: #7c2529; }
+.archive-site-brand span { color: #5c564d; font-size: 12.5px; }
+.archive-site-links { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+`;
+
+  function makeTopbarHtml(fileName) {
+    const enc = encodeURIComponent(fileName || '');
+    return `<nav class="archive-site-nav" aria-label="Навигация по архиву">
+  <div class="archive-site-nav-inner">
+    <a class="archive-site-brand" href="../index.html">
+      <strong>Опаринский край в прессе</strong>
+      <span>1895–2023</span>
+    </a>
+    <div class="archive-site-links">
+      <a href="index.html">← Все аналитические разборы</a>
+      <a href="../index.html">Каталог заметок</a>
+      <a href="../research-admin.html#${enc}">✎ Редактор</a>
+      <a href="https://obmenok.github.io/iskra/">«Опаринская искра»</a>
+      <a href="https://obmenok.github.io/">← Все вятские газеты</a>
+    </div>
+  </div>
+</nav>`;
+  }
+
+  function normalizeImportedHtml(raw, fileName) {
+    let s = raw;
+    s = s.replaceAll('http://127.0.0.1:8090/site/sheet.html?', '../sheet.html?');
+    s = s.replaceAll('class="meta-ext-link local-only-link"', 'class="meta-ext-link"');
+    s = s.replaceAll(
+      'title="Работает при запущенном локальном сервере архива">Локальный лист (:8090) ↗</a>',
+      'title="Открыть полосу с выделенной заметкой в архиве">Открыть лист в архиве ↗</a>'
+    );
+    s = s.replaceAll('Локальный лист (:8090) ↗', 'Открыть лист в архиве ↗');
+    if (!s.includes('archive-site-nav')) {
+      if (s.includes('</style>')) {
+        s = s.replace('</style>', RESEARCH_TOPBAR_CSS + '\n</style>');
+      } else if (s.includes('</head>')) {
+        s = s.replace('</head>', '<style>' + RESEARCH_TOPBAR_CSS + '</style>\n</head>');
+      }
+      if (s.includes('<body>')) {
+        s = s.replace('<body>', '<body>\n' + makeTopbarHtml(fileName));
+      }
+    }
+    return s;
+  }
+
+  function makeStarterStudyHtml(meta) {
+    const esc = escHtml;
+    return `<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${esc(meta.title)} — ${esc(meta.edition || 'Редакция 1.0')}</title>
+  <link rel="stylesheet" href="../assets/archive.css">
+  <style>
+    ${RESEARCH_TOPBAR_CSS}
+    .study-wrap { max-width: 920px; margin: 28px auto 80px; padding: 0 22px; }
+    .doc-header { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 24px 26px; margin-bottom: 24px; }
+    .doc-kicker { font-family: var(--font-sans); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin-bottom: 8px; }
+    .doc-header h1 { margin: 0 0 10px; font-size: 28px; line-height: 1.25; }
+    .doc-subtitle { margin: 0; color: var(--muted); font-family: var(--font-sans); font-size: 15px; line-height: 1.55; }
+    section { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 22px 26px; margin-bottom: 18px; }
+    section h2 { margin-top: 0; color: var(--accent); font-size: 22px; }
+  </style>
+</head>
+<body>
+${makeTopbarHtml(meta.file)}
+<main class="study-wrap main-col">
+  <header class="doc-header" id="top">
+    <div class="doc-kicker">Краеведческое исследование · ${esc(meta.edition || 'Редакция 1.0')} · ${esc(meta.period || '')}</div>
+    <h1>${esc(meta.title)}</h1>
+    <p class="doc-subtitle">${esc(meta.subtitle || '')}</p>
+  </header>
+  <section id="sec-1">
+    <h2>1. Введение и источники</h2>
+    <p>Начните редактировать этот абзац прямо в визуальном режиме или загрузите готовый HTML-файл через кнопку «⬆ Загрузить новый HTML с диска» в правой панели.</p>
+  </section>
+</main>
+</body>
+</html>`;
+  }
+
+  // ---- Рендеринг визуального режима (iframe) ----
+  function mountVisualEditor() {
+    const cleanDoc = parseCleanDoc(workingHtml);
+    const items = collectEditableItems(cleanDoc);
+
+    baselineBlockHtml.clear();
+    baselineBlockText.clear();
+    baselineBlockLabel.clear();
+
+    // Навешиваем стабильные data-ra-id на клон для iframe
+    items.forEach((item, idx) => {
+      baselineBlockHtml.set(idx, item.el.innerHTML);
+      baselineBlockText.set(idx, (item.el.textContent || '').replace(/\s+/g, ' ').trim());
+      baselineBlockLabel.set(idx, describeBlock(item.el, item.zone));
+      item.el.setAttribute('data-ra-id', String(idx));
+      item.el.setAttribute('data-ra-zone', item.zone);
+      if (pendingEdits.has(idx)) {
+        item.el.innerHTML = pendingEdits.get(idx).afterHtml;
+        item.el.setAttribute('data-ra-dirty', '1');
+      }
+    });
+
+    // Заполняем список разделов для быстрого перехода
+    const sections = [];
+    cleanDoc.querySelectorAll('header[id], section[id], h2[id], h3[id]').forEach(el => {
+      const id = el.id;
+      if (!id) return;
+      const head = (el.matches('h2, h3') ? el.textContent : (el.querySelector('h1, h2, h3')?.textContent || id)).replace(/\s+/g, ' ').trim();
+      sections.push({ id, title: head.slice(0, 60) });
+    });
+    fillSectionSelects(sections);
+
+    // Инжектим стиль подсветки редактируемых зон (только внутрь iframe!)
+    const styleEl = cleanDoc.createElement('style');
+    styleEl.id = 'ra-editor-style';
+    styleEl.textContent = `
+      [data-ra-editable="1"] {
+        outline: 1px dashed transparent;
+        outline-offset: 2px;
+        border-radius: 3px;
+        transition: outline-color 0.12s, background-color 0.12s;
+      }
+      [data-ra-editable="1"]:hover {
+        outline-color: rgba(24, 78, 119, 0.45);
+        background-color: rgba(24, 78, 119, 0.03);
+      }
+      [data-ra-editable="1"]:focus {
+        outline: 2px solid #184e77;
+        background-color: rgba(255, 251, 235, 0.65);
+      }
+      body.ra-show-marks [data-ra-dirty="1"] {
+        box-shadow: -4px 0 0 #1f7a3e;
+        background-color: rgba(31, 122, 62, 0.045);
+      }
+      [data-ra-editable="1"] a.cite,
+      [data-ra-editable="1"] a.lit-ref,
+      [data-ra-editable="1"] .sample-badge-a,
+      [data-ra-editable="1"] .sample-badge-b,
+      [data-ra-editable="1"] .sample-badge-l {
+        cursor: not-allowed;
+        user-select: all;
+      }
+      nav.archive-site-nav { opacity: 0.72; }
+    `;
+    (cleanDoc.head || cleanDoc.documentElement).appendChild(styleEl);
+
+    const taggedHtml = '<!DOCTYPE html>\n' + cleanDoc.documentElement.outerHTML;
+    elVisualFrame.onload = () => wireVisualIframe();
+    elVisualFrame.srcdoc = taggedHtml;
+  }
+
+  function applyEditableLocksToIframe(idoc) {
+    if (!idoc || !idoc.body) return;
+    idoc.body.classList.toggle('ra-show-marks', showEditMarks);
+    idoc.querySelectorAll('[data-ra-id]').forEach(el => {
+      const zone = el.getAttribute('data-ra-zone');
+      const enabled = zone === 'prose' || (zone === 'source' && editSources);
+      if (enabled) {
+        el.setAttribute('contenteditable', 'true');
+        el.setAttribute('spellcheck', 'true');
+        el.setAttribute('data-ra-editable', '1');
+        // Защищаем бейджи цитат [А5]/[Б6]/[Л5] как неделимые элементы
+        el.querySelectorAll('a.cite, a.lit-ref, .sample-badge-a, .sample-badge-b, .sample-badge-l').forEach(tok => {
+          tok.setAttribute('contenteditable', 'false');
+        });
+      } else {
+        el.removeAttribute('contenteditable');
+        el.removeAttribute('data-ra-editable');
+      }
+    });
+  }
+
+  function wireVisualIframe() {
+    const idoc = elVisualFrame.contentDocument;
+    if (!idoc || !idoc.body) return;
+
+    applyEditableLocksToIframe(idoc);
+
+    // Обработка ввода в редактируемых блоках
+    idoc.addEventListener('input', (e) => {
+      const target = e.target && e.target.closest ? e.target.closest('[data-ra-id]') : null;
+      if (!target) return;
+      const id = parseInt(target.getAttribute('data-ra-id'), 10);
+      if (Number.isNaN(id)) return;
+
+      const afterHtml = sanitizeEditedInnerHtml(target);
+      const beforeHtml = baselineBlockHtml.get(id) ?? '';
+      if (afterHtml === beforeHtml) {
+        pendingEdits.delete(id);
+        target.removeAttribute('data-ra-dirty');
+      } else {
+        pendingEdits.set(id, {
+          beforeHtml,
+          afterHtml,
+          beforeText: baselineBlockText.get(id) ?? '',
+          afterText: (target.textContent || '').replace(/\s+/g, ' ').trim(),
+          label: baselineBlockLabel.get(id) || `Блок #${id}`,
+        });
+        target.setAttribute('data-ra-dirty', '1');
+      }
+      refreshBadges();
+    });
+
+    // Предотвращаем случайный уход по ссылкам при клике внутри текста
+    idoc.addEventListener('click', (e) => {
+      const a = e.target && e.target.closest ? e.target.closest('a') : null;
+      if (!a) return;
+      // В оглавлении оставляем плавный скролл по якорю
+      if (a.closest('.toc-sidebar') && (a.getAttribute('href') || '').startsWith('#')) {
+        e.preventDefault();
+        const tgt = idoc.querySelector(a.getAttribute('href'));
+        if (tgt) tgt.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      // В редактируемом блоке обычный клик по ссылке не уводит со страницы (Ctrl+клик — открывает)
+      if (a.closest('[data-ra-editable="1"]')) {
+        if (e.ctrlKey || e.metaKey) {
+          const href = a.getAttribute('href') || '';
+          if (href.startsWith('#')) {
+            e.preventDefault();
+            const tgt = idoc.querySelector(href);
+            if (tgt) tgt.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          } else if (href) {
+            e.preventDefault();
+            const resolved = href.startsWith('http') ? href : ('research/' + href);
+            window.open(resolved, '_blank', 'noopener');
+          }
+        } else {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        return;
+      }
+      // В верхней навигации архива блокируем уход внутри iframe
+      if (a.closest('nav.archive-site-nav')) {
+        e.preventDefault();
+      }
+    }, true);
+
+    // Ctrl+S внутри iframe сохраняет в GitHub
+    idoc.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveToGitHub();
+      }
+    });
+  }
+
+  function fillSectionSelects(sections) {
+    const opts = '<option value="">Перейти к разделу…</option>' +
+      sections.map(s => `<option value="${escHtml(s.id)}">${escHtml(s.title)}</option>`).join('');
+    elSelSection.innerHTML = opts;
+    elSelCodeSection.innerHTML = opts.replace('Перейти к разделу…', 'К разделу в HTML…');
+  }
+
+  // ---- Команды форматирования текста внутри iframe ----
+  function execVisualCmd(cmd, val) {
+    const idoc = elVisualFrame.contentDocument;
+    if (!idoc) return;
+    elVisualFrame.contentWindow.focus();
+    idoc.execCommand(cmd, false, val ?? null);
+    const sel = idoc.getSelection();
+    const node = sel && sel.anchorNode ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement) : null;
+    const block = node ? node.closest('[data-ra-id]') : null;
+    if (block) block.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function insertTextInVisual(text) {
+    execVisualCmd('insertText', text);
+  }
+
+  document.querySelectorAll('#visualToolbar [data-cmd]').forEach(btn => {
+    btn.onmousedown = (e) => e.preventDefault();
+    btn.onclick = () => execVisualCmd(btn.dataset.cmd);
+  });
+
+  document.getElementById('btnQuotes').onmousedown = (e) => e.preventDefault();
+  document.getElementById('btnQuotes').onclick = () => {
+    const idoc = elVisualFrame.contentDocument;
+    if (!idoc) return;
+    const sel = idoc.getSelection();
+    const txt = sel ? sel.toString() : '';
+    insertTextInVisual(txt ? `«${txt}»` : '«»');
+  };
+
+  document.getElementById('btnDash').onmousedown = (e) => e.preventDefault();
+  document.getElementById('btnDash').onclick = () => insertTextInVisual('—');
+
+  document.getElementById('btnNbsp').onmousedown = (e) => e.preventDefault();
+  document.getElementById('btnNbsp').onclick = () => insertTextInVisual('\u00A0');
+
+  document.getElementById('btnLink').onmousedown = (e) => e.preventDefault();
+  document.getElementById('btnLink').onclick = () => {
+    const idoc = elVisualFrame.contentDocument;
+    if (!idoc) return;
+    const url = prompt('Введите URL ссылки (например, ../sheet.html?id=... или https://...):', 'https://');
+    if (!url) return;
+    execVisualCmd('createLink', url.trim());
+  };
+
+  // ---- Переключение режимов: Визуальный <-> HTML-код ----
+  function switchMode(nextMode) {
+    if (nextMode === editorMode) return;
+    if (nextMode === 'code') {
+      // Фиксируем накопленные визуальные правки в workingHtml
+      if (pendingEdits.size > 0) {
+        workingHtml = buildCleanHtmlFromVisual();
+        htmlModifiedExternally = true;
+        pendingEdits.clear();
+      }
+      elCodeTextarea.value = foldBase64(workingHtml);
+      elVisualToolbar.style.display = 'none';
+      elVisualStage.style.display = 'none';
+      elCodeToolbar.style.display = 'flex';
+      elCodeStage.classList.add('active');
+      updateCodePreview();
+    } else {
+      // Применяем правки из HTML-кода и перерисовываем визуальный режим
+      const restored = unfoldBase64(elCodeTextarea.value);
+      if (restored !== workingHtml) {
+        workingHtml = restored;
+        htmlModifiedExternally = (workingHtml !== originalHtml);
+      }
+      elCodeToolbar.style.display = 'none';
+      elCodeStage.classList.remove('active');
+      elVisualToolbar.style.display = 'flex';
+      elVisualStage.style.display = 'block';
+      mountVisualEditor();
+    }
+    editorMode = nextMode;
+    document.getElementById('btnModeVisual').classList.toggle('active', editorMode === 'visual');
+    document.getElementById('btnModeCode').classList.toggle('active', editorMode === 'code');
+    refreshBadges();
+  }
+
+  function updateCodePreview() {
+    if (!document.getElementById('chkShowCodePreview').checked) return;
+    const full = unfoldBase64(elCodeTextarea.value);
+    elCodePreview.srcdoc = full;
+  }
+
+  let codeDebounce = null;
+  elCodeTextarea.addEventListener('input', () => {
+    htmlModifiedExternally = true;
+    refreshBadges();
+    clearTimeout(codeDebounce);
+    codeDebounce = setTimeout(updateCodePreview, 650);
+  });
+
+  // Поиск и переход в HTML-коде
+  let lastFindPos = 0;
+  function findInCode() {
+    const q = document.getElementById('inpCodeFind').value;
+    if (!q) return;
+    const txt = elCodeTextarea.value;
+    let idx = txt.toLowerCase().indexOf(q.toLowerCase(), lastFindPos);
+    if (idx === -1) idx = txt.toLowerCase().indexOf(q.toLowerCase(), 0);
+    if (idx === -1) { setStatus(`«${q}» не найдено в HTML`, 'err'); return; }
+    elCodeTextarea.focus();
+    elCodeTextarea.setSelectionRange(idx, idx + q.length);
+    // Приблизительная прокрутка к строке
+    const linesBefore = txt.slice(0, idx).split('\n').length;
+    elCodeTextarea.scrollTop = Math.max(0, (linesBefore - 6) * 18.75);
+    lastFindPos = idx + q.length;
+  }
+  document.getElementById('btnCodeFindNext').onclick = findInCode;
+  document.getElementById('inpCodeFind').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); findInCode(); }
+  });
+  document.getElementById('inpCodeFind').addEventListener('input', () => { lastFindPos = 0; });
+
+  elSelSection.onchange = () => {
+    const id = elSelSection.value;
+    if (!id) return;
+    const idoc = elVisualFrame.contentDocument;
+    const tgt = idoc ? idoc.getElementById(id) : null;
+    if (tgt) tgt.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    elSelSection.value = '';
+  };
+
+  elSelCodeSection.onchange = () => {
+    const id = elSelCodeSection.value;
+    if (!id) return;
+    document.getElementById('inpCodeFind').value = `id="${id}"`;
+    lastFindPos = 0;
+    findInCode();
+    elSelCodeSection.value = '';
+  };
+
+  // ---- Метаданные карточки (data/research.json) ----
+  function fillMetaForm() {
+    const r = researchList[curStudyIdx];
+    if (!r) return;
+    elMetaFileBadge.textContent = 'research/' + (r.file || '');
+    elMPub.checked = r.published !== false;
+    elMTitle.value = r.title || '';
+    elMSub.value = r.subtitle || '';
+    elMPeriod.value = r.period || '';
+    elMEdition.value = r.edition || '';
+    elMStats.value = (r.stats || []).join('\n');
+    elMTags.value = (r.tags || []).join(', ');
+  }
+
+  function readMetaFormIntoCurrent() {
+    const r = researchList[curStudyIdx];
+    if (!r) return;
+    r.published = elMPub.checked;
+    r.title = elMTitle.value.trim();
+    r.subtitle = elMSub.value.trim();
+    r.period = elMPeriod.value.trim();
+    r.edition = elMEdition.value.trim();
+    r.stats = elMStats.value.split('\n').map(s => s.trim()).filter(Boolean);
+    r.tags = elMTags.value.split(',').map(s => s.trim()).filter(Boolean);
+    metaDirty = JSON.stringify(researchList) !== origResearchJson;
+    fillStudyDropdown(curStudyIdx);
+    refreshBadges();
+  }
+
+  [elMPub, elMTitle, elMSub, elMPeriod, elMEdition, elMStats, elMTags].forEach(el => {
+    el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', readMetaFormIntoCurrent);
+  });
+
+  function fillStudyDropdown(selectedIdx) {
+    elSelStudy.innerHTML = '';
+    researchList.forEach((r, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      const hiddenMark = r.published === false ? ' [скрыт]' : '';
+      opt.textContent = `${r.title || r.file}${hiddenMark}`;
+      if (idx === selectedIdx) opt.selected = true;
+      elSelStudy.appendChild(opt);
+    });
+  }
+
+  // ---- Загрузка списка обзоров и самого HTML ----
+  async function ghFetchRaw(path) {
+    const token = (localStorage.getItem(TOKEN_KEY) || '').trim();
+    if (!token) return null;
+    const res = await fetch(`https://api.github.com/repos/${repoSlug}/contents/${path}?ref=${repoBranch}`, {
+      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github.raw+json' },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    return await res.text();
+  }
+
+  async function init() {
+    setStatus('Загрузка списка обзоров…');
+    try {
+      // Узнаём repo/branch из data/catalog.json
+      try {
+        const cr = await fetch(`data/catalog.json?t=${Date.now()}`);
+        if (cr.ok) {
+          const cat = await cr.json();
+          if (cat.repo) repoSlug = cat.repo;
+          if (cat.branch) repoBranch = cat.branch;
+        }
+      } catch (_) {}
+      document.getElementById('modalRepoName').textContent = repoSlug;
+
+      // Читаем data/research.json (с приоритетом свежей версии из GitHub при наличии токена)
+      let rawJson = await ghFetchRaw('data/research.json');
+      if (!rawJson) {
+        const r = await fetch(`data/research.json?t=${Date.now()}`);
+        if (r.ok) rawJson = await r.text();
+      }
+      if (rawJson) {
+        researchList = JSON.parse(rawJson);
+      } else {
+        const cr = await fetch(`data/catalog.json?t=${Date.now()}`);
+        if (cr.ok) {
+          const cat = await cr.json();
+          researchList = (cat.research || []).map(x => ({ published: true, ...x }));
+        }
+      }
+      if (!Array.isArray(researchList)) researchList = [];
+      origResearchJson = JSON.stringify(researchList);
+
+      if (!researchList.length) {
+        setStatus('Список обзоров пуст — нажмите «+ Новый обзор»');
+        return;
+      }
+
+      const hashFile = decodeURIComponent(location.hash.replace(/^#/, ''));
+      let startIdx = researchList.findIndex(r => r.file === hashFile || r.slug === hashFile);
+      if (startIdx < 0) startIdx = 0;
+      fillStudyDropdown(startIdx);
+      await loadStudy(startIdx);
+    } catch (e) {
+      setStatus('Ошибка: ' + e.message, 'err');
+    }
+  }
+
+  async function loadStudy(idx, force) {
+    if (!force && hasAnyUnsaved() && !confirm('Есть несохранённые изменения. Переключиться без сохранения?')) {
+      elSelStudy.value = String(curStudyIdx);
+      return;
+    }
+    const r = researchList[idx];
+    if (!r) return;
+    curStudyIdx = idx;
+    setStatus(`Загружаю ${r.file}…`);
+    try {
+      let htmlStr = await ghFetchRaw(`research/${r.file}`);
+      if (htmlStr === null) {
+        const res = await fetch(`research/${encodeURIComponent(r.file)}?t=${Date.now()}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        htmlStr = await res.text();
+      }
+      originalHtml = htmlStr;
+      workingHtml = htmlStr;
+      pendingEdits.clear();
+      htmlModifiedExternally = false;
+      isNewFile = false;
+
+      elViewPublic.href = `research/${encodeURIComponent(r.file)}`;
+      if (history.replaceState) history.replaceState(null, '', '#' + encodeURIComponent(r.file));
+      fillStudyDropdown(idx);
+      fillMetaForm();
+
+      if (editorMode === 'visual') {
+        mountVisualEditor();
+      } else {
+        elCodeTextarea.value = foldBase64(workingHtml);
+        updateCodePreview();
+      }
+      refreshBadges();
+    } catch (e) {
+      setStatus('Ошибка загрузки: ' + e.message, 'err');
+    }
+  }
+
+  // ---- Сборка финального HTML перед сохранением / скачиванием ----
+  function getFinalHtml() {
+    if (editorMode === 'code') {
+      return unfoldBase64(elCodeTextarea.value);
+    }
+    return buildCleanHtmlFromVisual();
+  }
+
+  // ---- Просмотр изменений (Diff Modal) ----
+  function openDiffModal() {
+    const box = document.getElementById('diffBody');
+    let html = '';
+
+    if (metaDirty) {
+      html += `<div class="diff-item">
+        <div class="diff-item-head"><span>Карточка в каталоге (data/research.json)</span><span>будет обновлена</span></div>
+        <div style="padding:8px 10px;font-size:12.5px;color:var(--muted)">Изменены поля карточки: название, аннотация, период, теги или статус публикации. После коммита GitHub Actions автоматически пересоберёт <code>research/index.html</code> и <code>data/catalog.json</code>.</div>
+      </div>`;
+    }
+
+    if (isNewFile) {
+      const r = researchList[curStudyIdx];
+      html += `<div class="diff-item">
+        <div class="diff-item-head"><span>Новый файл research/${escHtml(r?.file || '')}</span><span>создание</span></div>
+        <div style="padding:8px 10px;font-size:12.5px">Будет создан новый HTML-файл исследования и добавлена запись в <code>data/research.json</code>.</div>
+      </div>`;
+    }
+
+    if (htmlModifiedExternally) {
+      const finalLen = getFinalHtml().length;
+      html += `<div class="diff-item">
+        <div class="diff-item-head"><span>Правки в режиме HTML-кода / загрузка файла</span><span>${(finalLen / 1024).toFixed(1)} КБ</span></div>
+        <div style="padding:8px 10px;font-size:12.5px;color:var(--muted)">Исходный HTML был изменён напрямую или заменён файлом с диска (все base64-изображения сохранены).</div>
+      </div>`;
+    }
+
+    pendingEdits.forEach((ed) => {
+      html += `<div class="diff-item">
+        <div class="diff-item-head"><span>${escHtml(ed.label)}</span><span>было → стало</span></div>
+        <div class="diff-cols">
+          <div class="diff-before">${escHtml(ed.beforeText)}</div>
+          <div class="diff-after">${escHtml(ed.afterText)}</div>
+        </div>
+      </div>`;
+    });
+
+    if (!html) {
+      html = '<p style="color:var(--muted);margin:8px 0">Пока нет несохранённых изменений.</p>';
+    }
+    box.innerHTML = html;
+    document.getElementById('diffModal').classList.add('open');
+  }
+
+  // ---- Сохранение в GitHub (Contents API, поддержка файлов > 1 МБ) ----
+  async function ghGetFileSha(path, token) {
+    const res = await fetch(`https://api.github.com/repos/${repoSlug}/contents/${path}?ref=${repoBranch}`, {
+      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' },
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const meta = await res.json();
+      if (meta && meta.sha) return meta.sha;
+    }
+    // Фоллбэк для файлов > 1 МБ: берём sha из листинга родительской директории
+    const slash = path.lastIndexOf('/');
+    const parentDir = slash > 0 ? path.slice(0, slash) : '';
+    const fileName = slash > 0 ? path.slice(slash + 1) : path;
+    const dirRes = await fetch(`https://api.github.com/repos/${repoSlug}/contents/${parentDir}?ref=${repoBranch}`, {
+      headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json' },
+      cache: 'no-store',
+    });
+    if (dirRes.ok) {
+      const items = await dirRes.json();
+      if (Array.isArray(items)) {
+        const hit = items.find(x => x.name === fileName);
+        if (hit && hit.sha) return hit.sha;
+      }
+    }
+    return null;
+  }
+
+  async function ghPutFile(path, textContent, commitMessage, token) {
+    const sha = await ghGetFileSha(path, token);
+    const body = {
+      message: commitMessage,
+      content: utf8ToBase64(textContent),
+      branch: repoBranch,
+    };
+    if (sha) body.sha = sha;
+
+    const putRes = await fetch(`https://api.github.com/repos/${repoSlug}/contents/${path}`, {
+      method: 'PUT',
+      headers: {
+        'Authorization': 'Bearer ' + token,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    if (!putRes.ok) {
+      const errJson = await putRes.json().catch(() => ({}));
+      throw new Error(`HTTP ${putRes.status} (${path}): ${errJson.message || 'проверьте права токена Contents: Read & write'}`);
+    }
+  }
+
+  async function saveToGitHub() {
+    const token = (localStorage.getItem(TOKEN_KEY) || '').trim();
+    if (!token) { openTokenModal(); return; }
+    const r = researchList[curStudyIdx];
+    if (!r) return;
+
+    const finalHtml = getFinalHtml();
+    const needSaveHtml = isNewFile || pendingEdits.size > 0 || htmlModifiedExternally || (finalHtml !== originalHtml);
+    const needSaveMeta = metaDirty || isNewFile;
+
+    if (!needSaveHtml && !needSaveMeta) {
+      setStatus('Нет изменений для сохранения', 'ok');
+      return;
+    }
+
+    const btn = document.getElementById('btnSaveGh');
+    btn.disabled = true;
+    document.getElementById('diffModal').classList.remove('open');
+
+    try {
+      if (needSaveHtml) {
+        setStatus(`Сохраняю research/${r.file}…`);
+        await ghPutFile(
+          `research/${r.file}`,
+          finalHtml,
+          `Edit research/${r.file} (${r.title || r.slug}) via research web editor`,
+          token
+        );
+        originalHtml = finalHtml;
+        workingHtml = finalHtml;
+        pendingEdits.clear();
+        htmlModifiedExternally = false;
+        isNewFile = false;
+      }
+
+      if (needSaveMeta) {
+        setStatus('Сохраняю data/research.json…');
+        const jsonOut = JSON.stringify(researchList, null, 2) + '\n';
+        await ghPutFile(
+          'data/research.json',
+          jsonOut,
+          `Update research catalog (${r.slug || r.file}) via research web editor`,
+          token
+        );
+        origResearchJson = JSON.stringify(researchList);
+        metaDirty = false;
+      }
+
+      if (editorMode === 'visual') mountVisualEditor();
+      else elCodeTextarea.value = foldBase64(workingHtml);
+
+      refreshBadges();
+      setStatus('Сохранено в GitHub ✓ — сайт обновится за ~30 с', 'ok');
+    } catch (e) {
+      setStatus('Ошибка GitHub: ' + e.message, 'err');
+      alert('Не удалось сохранить в GitHub:\n' + e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // ---- События UI ----
+  elSelStudy.onchange = () => loadStudy(parseInt(elSelStudy.value, 10));
+  document.getElementById('btnModeVisual').onclick = () => switchMode('visual');
+  document.getElementById('btnModeCode').onclick = () => switchMode('code');
+  document.getElementById('btnRefreshPreview').onclick = updateCodePreview;
+
+  document.getElementById('chkShowCodePreview').onchange = (e) => {
+    elCodeStage.classList.toggle('preview-hidden', !e.target.checked);
+    if (e.target.checked) updateCodePreview();
+  };
+
+  document.getElementById('chkEditSources').onchange = (e) => {
+    editSources = e.target.checked;
+    applyEditableLocksToIframe(elVisualFrame.contentDocument);
+  };
+
+  document.getElementById('chkShowMarks').onchange = (e) => {
+    showEditMarks = e.target.checked;
+    applyEditableLocksToIframe(elVisualFrame.contentDocument);
+  };
+
+  function toggleMetaPanel() {
+    const collapsed = elWorkspace.classList.toggle('meta-collapsed');
+    const lbl = collapsed ? '◂ Карточка' : 'Карточка ▸';
+    document.getElementById('btnToggleMeta').textContent = lbl;
+    document.getElementById('btnToggleMeta2').textContent = lbl;
+  }
+  document.getElementById('btnToggleMeta').onclick = toggleMetaPanel;
+  document.getElementById('btnToggleMeta2').onclick = toggleMetaPanel;
+
+  document.getElementById('btnDiff').onclick = openDiffModal;
+  document.getElementById('btnDiffClose').onclick = () => document.getElementById('diffModal').classList.remove('open');
+  document.getElementById('btnDiffSave').onclick = saveToGitHub;
+  document.getElementById('btnResetEdits').onclick = () => {
+    if (!confirm('Откатить все несохранённые правки текста этого обзора?')) return;
+    workingHtml = originalHtml;
+    pendingEdits.clear();
+    htmlModifiedExternally = false;
+    document.getElementById('diffModal').classList.remove('open');
+    if (editorMode === 'visual') mountVisualEditor();
+    else { elCodeTextarea.value = foldBase64(workingHtml); updateCodePreview(); }
+    refreshBadges();
+  };
+
+  document.getElementById('btnSaveGh').onclick = saveToGitHub;
+  document.getElementById('btnDownload').onclick = () => {
+    const r = researchList[curStudyIdx];
+    const finalHtml = getFinalHtml();
+    const blob = new Blob([finalHtml], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (r && r.file) ? r.file : 'research_study.html';
+    a.click();
+  };
+
+  // Замена HTML текущего обзора файлом с диска
+  const elReplaceFile = document.getElementById('inpReplaceFile');
+  document.getElementById('btnReplaceHtml').onclick = () => elReplaceFile.click();
+  elReplaceFile.onchange = async () => {
+    const f = elReplaceFile.files && elReplaceFile.files[0];
+    if (!f) return;
+    const r = researchList[curStudyIdx];
+    if (!r) return;
+    const raw = await f.text();
+    workingHtml = normalizeImportedHtml(raw, r.file);
+    pendingEdits.clear();
+    htmlModifiedExternally = true;
+    if (editorMode === 'visual') mountVisualEditor();
+    else { elCodeTextarea.value = foldBase64(workingHtml); updateCodePreview(); }
+    elReplaceFile.value = '';
+    refreshBadges();
+    setStatus(`Загружен ${f.name} — проверьте и нажмите «Сохранить в GitHub»`, 'dirty');
+  };
+
+  // Добавление нового обзора
+  const elNewModal = document.getElementById('newStudyModal');
+  document.getElementById('btnNewStudy').onclick = () => {
+    document.getElementById('nSlug').value = '';
+    document.getElementById('nTitle').value = '';
+    document.getElementById('nSubtitle').value = '';
+    document.getElementById('nPeriod').value = '';
+    document.getElementById('nEdition').value = 'Редакция 1.0';
+    document.getElementById('nFile').value = '';
+    elNewModal.classList.add('open');
+    document.getElementById('nSlug').focus();
+  };
+  document.getElementById('btnNewCancel').onclick = () => elNewModal.classList.remove('open');
+  document.getElementById('btnNewCreate').onclick = async () => {
+    const slug = document.getElementById('nSlug').value.trim().replace(/\.html?$/i, '').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const title = document.getElementById('nTitle').value.trim();
+    if (!slug) { alert('Укажите имя файла (латиницей, например 02_lespromhoz).'); return; }
+    if (!title) { alert('Укажите заголовок обзора.'); return; }
+    const file = slug + '.html';
+    if (researchList.some(x => x.file === file)) {
+      alert('Обзор с файлом ' + file + ' уже существует.');
+      return;
+    }
+    const meta = {
+      slug,
+      file,
+      edition: document.getElementById('nEdition').value.trim() || 'Редакция 1.0',
+      period: document.getElementById('nPeriod').value.trim(),
+      title,
+      subtitle: document.getElementById('nSubtitle').value.trim(),
+      stats: [],
+      tags: [],
+      published: true,
+    };
+    const fileInput = document.getElementById('nFile');
+    let htmlStr = '';
+    if (fileInput.files && fileInput.files[0]) {
+      const raw = await fileInput.files[0].text();
+      htmlStr = normalizeImportedHtml(raw, file);
+    } else {
+      htmlStr = makeStarterStudyHtml(meta);
+    }
+    researchList.push(meta);
+    curStudyIdx = researchList.length - 1;
+    originalHtml = '';
+    workingHtml = htmlStr;
+    pendingEdits.clear();
+    htmlModifiedExternally = true;
+    isNewFile = true;
+    metaDirty = true;
+
+    elNewModal.classList.remove('open');
+    fillStudyDropdown(curStudyIdx);
+    fillMetaForm();
+    elViewPublic.href = `research/${encodeURIComponent(file)}`;
+    if (editorMode === 'visual') mountVisualEditor();
+    else { elCodeTextarea.value = foldBase64(workingHtml); updateCodePreview(); }
+    refreshBadges();
+  };
+
+  // Модалка токена
+  const elTokenModal = document.getElementById('tokenModal');
+  const elInpToken = document.getElementById('inpToken');
+  function openTokenModal() {
+    elInpToken.value = localStorage.getItem(TOKEN_KEY) || '';
+    elTokenModal.classList.add('open');
+    elInpToken.focus();
+  }
+  document.getElementById('btnToken').onclick = openTokenModal;
+  document.getElementById('btnTokenCancel').onclick = () => elTokenModal.classList.remove('open');
+  document.getElementById('btnTokenClear').onclick = () => {
+    localStorage.removeItem(TOKEN_KEY);
+    elInpToken.value = '';
+    elTokenModal.classList.remove('open');
+    setStatus('Токен удалён');
+  };
+  document.getElementById('btnTokenSave').onclick = () => {
+    const v = elInpToken.value.trim();
+    if (v) localStorage.setItem(TOKEN_KEY, v);
+    elTokenModal.classList.remove('open');
+    setStatus('Токен сохранён в браузере ✓', 'ok');
+  };
+
+  // Глобальные горячие клавиши и защита от закрытия вкладки
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      saveToGitHub();
+    }
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal-bg.open').forEach(m => m.classList.remove('open'));
+    }
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (hasAnyUnsaved()) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  init();
+})();
+</script>
+</body>
+</html>

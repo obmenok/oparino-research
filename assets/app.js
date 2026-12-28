@@ -85,7 +85,7 @@
 
   function renderResearchMode() {
     const list = DATA.research || [];
-    els.meta.innerHTML = `<span>Аналитических разборов: ${list.length}</span><a class="btn-tool" href="research/index.html">Открыть отдельный раздел ↗</a>`;
+    els.meta.innerHTML = `<span>Аналитических разборов: ${list.length}</span><span style="display:inline-flex;gap:8px;flex-wrap:wrap"><a class="btn-tool" href="research-admin.html">✎ Редактор обзоров</a><a class="btn-tool" href="research/index.html">Открыть отдельный раздел ↗</a></span>`;
     els.pager.innerHTML = '';
     if (!list.length) {
       els.content.innerHTML = `<div class="notice-banner">Аналитические разборы готовятся к публикации.</div>`;
