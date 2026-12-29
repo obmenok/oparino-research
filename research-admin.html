@@ -165,6 +165,36 @@
   .diff-after { background: #effaf2; color: #123c1f; padding: 8px 10px; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
   html[data-theme="dark"] .diff-before { background: #341d1d; color: #f6c9c9; }
   html[data-theme="dark"] .diff-after { background: #193122; color: #c4f0d0; }
+
+  .diff-before del { background: #f8b4b4; color: #5c0a0a; text-decoration: line-through; border-radius: 2px; padding: 0 2px; }
+  .diff-after ins { background: #9ae6b4; color: #0b4220; text-decoration: none; font-weight: 600; border-radius: 2px; padding: 0 2px; }
+  html[data-theme="dark"] .diff-before del { background: #7f1d1d; color: #fecaca; }
+  html[data-theme="dark"] .diff-after ins { background: #14532d; color: #bbf7d0; }
+
+  .sync-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+    padding: 8px 10px; margin-bottom: 10px; border-radius: 6px;
+    background: var(--surface-alt); border: 1px solid var(--border); font-size: 12.5px;
+  }
+  .sync-pill {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+    border-radius: 99px; font-size: 11.5px; font-weight: 600;
+  }
+  .sync-pill.manual { background: #e6f4ea; color: #137333; border: 1px solid #a8dab5; }
+  .sync-pill.ocr { background: #fff3cd; color: #7c4d00; border: 1px solid #f0c36d; }
+  .sync-pill.warn { background: #fce8e6; color: #a50e0e; border: 1px solid #f28b82; }
+  .sync-card {
+    border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; overflow: hidden;
+  }
+  .sync-card-head {
+    background: var(--surface-alt); padding: 7px 10px; display: flex; flex-wrap: wrap;
+    align-items: center; gap: 8px; font-size: 12.5px;
+  }
+  .sync-card-head label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+  .sync-subhead {
+    padding: 5px 10px; font-size: 12px; color: var(--muted); background: var(--surface);
+    border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  }
 </style>
 </head>
 <body>
@@ -180,6 +210,7 @@
   </div>
   <span class="status-pill" id="statusPill">Загрузка…</span>
   <div style="margin-left:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+    <button class="btn-tool" id="btnSyncSources" type="button" title="Сверить встроенные тексты первоисточников (разд. 8) с архивом и «Опаринской искрой»">↻ Сверить источники</button>
     <button class="btn-tool" id="btnDiff" type="button" title="Посмотреть список всех правок перед сохранением">👁 Изменения (0)</button>
     <a class="btn-tool" id="btnViewPublic" href="research/index.html" target="_blank" style="text-decoration:none">На сайте ↗</a>
     <button class="btn-tool" id="btnToken" type="button">🔑 GitHub токен</button>
@@ -351,6 +382,35 @@
     <div class="modal-actions">
       <button class="btn-tool" id="btnNewCancel" type="button">Отмена</button>
       <button class="btn-primary" id="btnNewCreate" type="button">Создать и открыть в редакторе</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модалка сверки и обновления встроенных первоисточников из архивов -->
+<div class="modal-bg" id="syncModal">
+  <div class="modal-box wide" style="max-width:980px">
+    <h3>Сверка первоисточников (раздел 8) с архивами</h3>
+    <div class="sync-bar" id="syncSummaryBar">
+      <span id="syncProgressTxt">Готово к проверке…</span>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:10px;font-size:12.5px">
+      <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+        <input type="checkbox" id="chkSyncShowOcr"> Показывать также отличия от невыверенного авто-OCR
+      </label>
+      <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer" title="Если полоса в архиве помечена как отредактированная вручную, менять бейдж карточки на «выверено по скану»">
+        <input type="checkbox" id="chkSyncUpgradeBadge" checked> Ставить бейдж «выверено по скану» для ручных правок
+      </label>
+      <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+        <button class="btn-tool" id="btnSyncSelectManual" type="button">Выбрать ручные правки</button>
+        <button class="btn-tool" id="btnSyncSelectNone" type="button">Снять выбор</button>
+        <button class="btn-tool" id="btnSyncRescan" type="button">↻ Проверить снова</button>
+      </div>
+    </div>
+    <div class="modal-scroll" id="syncBody"></div>
+    <div class="modal-actions">
+      <span id="syncFootNote" style="margin-right:auto;font-size:12px;color:var(--muted)">Применение обновит HTML в редакторе — в GitHub изменения уйдут только после «💾 Сохранить в GitHub».</span>
+      <button class="btn-tool" id="btnSyncClose" type="button">Закрыть</button>
+      <button class="btn-primary" id="btnSyncApply" type="button" disabled>Применить выбранные (0)</button>
     </div>
   </div>
 </div>
@@ -1607,6 +1667,586 @@ ${makeTopbarHtml(meta.file)}
       btn.disabled = false;
     }
   }
+
+  // ---- Сверка и обновление первоисточников (раздел 8) из архивов и «Опаринской искры» ----
+  const elSyncModal = document.getElementById('syncModal');
+  const elSyncSummaryBar = document.getElementById('syncSummaryBar');
+  const elSyncBody = document.getElementById('syncBody');
+  const elBtnSyncApply = document.getElementById('btnSyncApply');
+  const elChkSyncShowOcr = document.getElementById('chkSyncShowOcr');
+  const elChkSyncUpgradeBadge = document.getElementById('chkSyncUpgradeBadge');
+
+  let syncResults = []; // [{ cardId, code, citation, group, studyVerified, archiveManual, status, matches: [...] }]
+  let syncSelectedIds = new Set();
+
+  function normForMatch(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/[\u00A0\s]+/g, ' ')
+      .replace(/[^a-zа-я0-9 ]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function normForDiffCmp(s) {
+    return String(s || '')
+      .replace(/\u00A0/g, ' ')
+      .replace(/\r\n?/g, '\n')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n{2,}/g, '\n')
+      .trim();
+  }
+
+  function wordOverlapScore(a, b) {
+    const wa = new Set(normForMatch(a).split(' ').filter(w => w.length >= 3));
+    const wb = new Set(normForMatch(b).split(' ').filter(w => w.length >= 3));
+    if (!wa.size || !wb.size) return 0;
+    let inter = 0;
+    wa.forEach(w => { if (wb.has(w)) inter++; });
+    return inter / Math.min(wa.size, wb.size);
+  }
+
+  function stripDuplicateHeadline(headline, text) {
+    if (!headline || !text) return text || '';
+    const lines = String(text).split(/\r?\n/);
+    if (!lines.length) return text;
+    const hNorm = normForMatch(headline).replace(/ /g, '');
+    const fNorm = normForMatch(lines[0]).replace(/ /g, '');
+    if (hNorm && fNorm && (hNorm === fNorm || (hNorm.length >= 10 && fNorm.startsWith(hNorm) && fNorm.length <= hNorm.length + 5))) {
+      return lines.slice(1).join('\n').replace(/^\s+/, '');
+    }
+    return text;
+  }
+
+  function formatInlineArchiveText(line) {
+    return escHtml(line).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  }
+
+  function renderArchiveTextToHtml(rawText) {
+    const src = String(rawText || '').replace(/\r\n?/g, '\n').trim();
+    if (!src) return '';
+    // Выделяем встроенные HTML-таблицы, чтобы не экранировать их
+    const parts = src.split(/(<table[\s\S]*?<\/table>)/gi);
+    const out = [];
+    for (const part of parts) {
+      if (!part || !part.trim()) continue;
+      if (/^<table[\s\S]*<\/table>$/i.test(part.trim())) {
+        out.push(`<div class="source-table-wrap">${part.trim()}</div>`);
+      } else {
+        const paras = part.trim().split(/\n\s*\n+/);
+        for (const p of paras) {
+          const clean = p.trim();
+          if (!clean) continue;
+          const lines = clean.split('\n').map(l => formatInlineArchiveText(l.trim())).filter(Boolean);
+          if (lines.length) out.push(`<p>${lines.join('<br>')}</p>`);
+        }
+      }
+    }
+    return out.join('\n');
+  }
+
+  function archiveHtmlToPlainText(htmlStr) {
+    const div = document.createElement('div');
+    div.innerHTML = htmlStr || '';
+    div.querySelectorAll('p, tr, br').forEach(el => {
+      if (el.tagName === 'BR') el.replaceWith(document.createTextNode('\n'));
+    });
+    const blocks = [];
+    div.childNodes.forEach(n => {
+      const t = (n.textContent || '').replace(/\u00A0/g, ' ').replace(/[ \t]+/g, ' ').trim();
+      if (t) blocks.push(t);
+    });
+    return blocks.join('\n');
+  }
+
+  function buildWordDiffPair(beforeStr, afterStr) {
+    const a = beforeStr.split(/(\s+)/);
+    const b = afterStr.split(/(\s+)/);
+    let pre = 0;
+    while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
+    let suf = 0;
+    while (suf < (a.length - pre) && suf < (b.length - pre) && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
+
+    const midA = a.slice(pre, a.length - suf);
+    const midB = b.slice(pre, b.length - suf);
+    const prefixHtml = escHtml(a.slice(0, pre).join(''));
+    const suffixHtml = escHtml(a.slice(a.length - suf).join(''));
+
+    // Защита от тяжёлого DP на полностью переписанных длинных текстах
+    if (midA.length * midB.length > 90000) {
+      return {
+        beforeHtml: prefixHtml + (midA.length ? `<del>${escHtml(midA.join(''))}</del>` : '') + suffixHtml,
+        afterHtml: prefixHtml + (midB.length ? `<ins>${escHtml(midB.join(''))}</ins>` : '') + suffixHtml,
+      };
+    }
+
+    const m = midA.length, n = midB.length;
+    const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+    for (let i = m - 1; i >= 0; i--) {
+      for (let j = n - 1; j >= 0; j--) {
+        dp[i][j] = midA[i] === midB[j] ? (dp[i + 1][j + 1] + 1) : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    let i = 0, j = 0;
+    const outBefore = [], outAfter = [];
+    while (i < m && j < n) {
+      if (midA[i] === midB[j]) {
+        const s = escHtml(midA[i]);
+        outBefore.push(s); outAfter.push(s);
+        i++; j++;
+      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+        outBefore.push(`<del>${escHtml(midA[i])}</del>`);
+        i++;
+      } else {
+        outAfter.push(`<ins>${escHtml(midB[j])}</ins>`);
+        j++;
+      }
+    }
+    while (i < m) outBefore.push(`<del>${escHtml(midA[i++])}</del>`);
+    while (j < n) outAfter.push(`<ins>${escHtml(midB[j++])}</ins>`);
+
+    return {
+      beforeHtml: prefixHtml + outBefore.join('') + suffixHtml,
+      afterHtml: prefixHtml + outAfter.join('') + suffixHtml,
+    };
+  }
+
+  function extractArticlePlain(artEl) {
+    const h = (artEl.querySelector('.art-headline')?.textContent || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    const by = (artEl.querySelector('.art-byline')?.textContent || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    const bodyEl = artEl.querySelector('.newspaper-text');
+    const body = bodyEl ? archiveHtmlToPlainText(bodyEl.innerHTML) : '';
+    return { headline: h, author: by, body, full: [h, by, body].filter(Boolean).join('\n') };
+  }
+
+  function pickBestArchiveArticle(studyArt, candidates) {
+    if (!candidates || !candidates.length) return null;
+    if (candidates.length === 1) return candidates[0];
+    const sHead = normForMatch(studyArt.headline);
+    const sBody = studyArt.body || '';
+    let best = null;
+    let bestScore = -1;
+    for (const cand of candidates) {
+      const cHead = normForMatch(cand.headline || '');
+      let score = 0;
+      if (sHead && cHead) {
+        if (sHead === cHead) score += 120;
+        else if (sHead.includes(cHead) || cHead.includes(sHead)) score += 70;
+        else score += 50 * wordOverlapScore(sHead, cHead);
+      }
+      score += 60 * wordOverlapScore(sBody.slice(0, 600), String(cand.text || '').slice(0, 600));
+      if (score > bestScore) { bestScore = score; best = cand; }
+    }
+    return bestScore >= 18 ? best : null;
+  }
+
+  async function fetchSheetJson(id8, cacheMap) {
+    const key = 'ext:' + id8;
+    if (cacheMap.has(key)) return cacheMap.get(key);
+    let data = null;
+    try {
+      const raw = await ghFetchRaw(`data/sheets/${id8}.json`);
+      if (raw) data = JSON.parse(raw);
+    } catch (_) {}
+    if (!data) {
+      try {
+        const res = await fetch(`data/sheets/${encodeURIComponent(id8)}.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) data = await res.json();
+      } catch (_) {}
+    }
+    cacheMap.set(key, data);
+    return data;
+  }
+
+  async function fetchIskraIssueJson(year, issue, cacheMap) {
+    const key = `iskra:${year}/${issue}`;
+    if (cacheMap.has(key)) return cacheMap.get(key);
+    let data = null;
+    const urls = [
+      `https://obmenok.github.io/iskra/data/${encodeURIComponent(year)}/${encodeURIComponent(issue)}.json?t=${Date.now()}`,
+    ];
+    for (const u of urls) {
+      try {
+        const res = await fetch(u, { cache: 'no-store' });
+        if (res.ok) { data = await res.json(); break; }
+      } catch (_) {}
+    }
+    cacheMap.set(key, data);
+    return data;
+  }
+
+  async function checkOneSourceCard(cardEl, cacheMap) {
+    const cardId = cardEl.id;
+    const code = (cardEl.dataset.code || cardEl.querySelector('.src-code')?.textContent || cardId).trim();
+    const group = cardEl.dataset.group || '';
+    const citation = (cardEl.querySelector('.src-citation')?.textContent || '').replace(/\s+/g, ' ').trim();
+    const studyVerified = Boolean(cardEl.querySelector('.badge-verified'));
+    const studyArtEls = Array.from(cardEl.querySelectorAll('.source-articles > article.newspaper-article'));
+    const links = Array.from(cardEl.querySelectorAll('.meta-links a[href]')).map(a => a.getAttribute('href') || '');
+
+    // 1. Внешний архив (../sheet.html?id=...&art=...)
+    const sheetLink = links.find(h => h.includes('sheet.html?'));
+    if (sheetLink) {
+      const qStr = sheetLink.split('?')[1] || '';
+      const params = new URLSearchParams(qStr);
+      const scanId = params.get('id') || '';
+      const artIdx = parseInt(params.get('art') || '1', 10) || 1;
+      const id8 = scanId.slice(0, 8);
+      if (!id8) return { cardId, code, citation, group, studyVerified, archiveManual: false, status: 'unlinked', matches: [] };
+
+      const sheetDoc = await fetchSheetJson(id8, cacheMap);
+      if (!sheetDoc || !Array.isArray(sheetDoc.articles)) {
+        return { cardId, code, citation, group, studyVerified, archiveManual: false, status: 'error', matches: [] };
+      }
+      const archiveManual = Boolean(sheetDoc.manual_edited);
+      const matches = [];
+      let anyDiff = false;
+
+      studyArtEls.forEach((artEl, i) => {
+        const studyArt = extractArticlePlain(artEl);
+        let cand = (studyArtEls.length === 1)
+          ? (sheetDoc.articles.find(a => Number(a.idx) === artIdx) || sheetDoc.articles[0])
+          : pickBestArchiveArticle(studyArt, sheetDoc.articles);
+        if (!cand) return;
+
+        const cleanText = stripDuplicateHeadline(cand.headline, cand.text || '');
+        const newBodyHtml = renderArchiveTextToHtml(cleanText);
+        const newBodyPlain = archiveHtmlToPlainText(newBodyHtml);
+        const newHead = (cand.headline || '').trim();
+        const newAuthor = (cand.author || '').trim();
+        const newRubric = (cand.rubric || '').trim();
+
+        const beforeCmp = normForDiffCmp(studyArt.body);
+        const afterCmp = normForDiffCmp(newBodyPlain);
+        const headDiff = normForDiffCmp(studyArt.headline) !== normForDiffCmp(newHead);
+        const changed = (beforeCmp !== afterCmp) || headDiff;
+        if (changed) anyDiff = true;
+
+        matches.push({
+          artIndex: i,
+          changed,
+          beforeFull: studyArt.full,
+          afterFull: [newHead, newAuthor, newBodyPlain].filter(Boolean).join('\n'),
+          newHeadline: newHead,
+          newRubric,
+          newAuthor,
+          newBodyHtml,
+          archiveRef: `${sheetDoc.pub || ''}, ${sheetDoc.date_ru || ''} (id ${id8}, #${cand.idx || 1})`,
+        });
+      });
+
+      return {
+        cardId, code, citation, group, studyVerified, archiveManual,
+        status: !matches.length ? 'unmatched' : (anyDiff ? 'changed' : 'same'),
+        matches,
+      };
+    }
+
+    // 2. «Опаринская искра» (https://obmenok.github.io/iskra/{year}/{issue}/index.html#p{page})
+    const iskraRefs = [];
+    for (const h of links) {
+      const m = h.match(/\/iskra\/(\d{4})\/([^\/?#]+)\/(?:index\.html)?(?:#p(\d+))?/i);
+      if (m) iskraRefs.push({ year: m[1], issue: m[2], pageNum: m[3] ? parseInt(m[3], 10) : null });
+    }
+    if (iskraRefs.length) {
+      const firstRef = iskraRefs[0];
+      const issueDoc = await fetchIskraIssueJson(firstRef.year, firstRef.issue, cacheMap);
+      if (!issueDoc || !Array.isArray(issueDoc.pages)) {
+        return { cardId, code, citation, group, studyVerified, archiveManual: false, status: 'error', matches: [] };
+      }
+
+      const linkedPageNums = new Set(iskraRefs.map(r => r.pageNum).filter(Boolean));
+      const targetPages = linkedPageNums.size
+        ? issueDoc.pages.filter(p => linkedPageNums.has(Number(p.page_num)))
+        : issueDoc.pages;
+      const candidatePool = [];
+      const addFromPages = (pages) => {
+        pages.forEach(pg => {
+          (pg.articles || []).forEach((a, idx) => {
+            candidatePool.push({
+              ...a,
+              _pageNum: pg.page_num,
+              _manual: Boolean(pg.manual_edited || pg.is_proofread),
+              _idx: idx + 1,
+            });
+          });
+        });
+      };
+      addFromPages(targetPages.length ? targetPages : issueDoc.pages);
+
+      const matches = [];
+      let anyDiff = false;
+      let anyManual = false;
+
+      studyArtEls.forEach((artEl, i) => {
+        const studyArt = extractArticlePlain(artEl);
+        let cand = pickBestArchiveArticle(studyArt, candidatePool);
+        if (!cand && targetPages.length && targetPages.length < issueDoc.pages.length) {
+          const fallbackPool = [];
+          issueDoc.pages.forEach(pg => {
+            (pg.articles || []).forEach((a, idx) => {
+              fallbackPool.push({ ...a, _pageNum: pg.page_num, _manual: Boolean(pg.manual_edited || pg.is_proofread), _idx: idx + 1 });
+            });
+          });
+          cand = pickBestArchiveArticle(studyArt, fallbackPool);
+        }
+        if (!cand) return;
+        if (cand._manual) anyManual = true;
+
+        const cleanText = stripDuplicateHeadline(cand.headline, cand.text || '');
+        const newBodyHtml = renderArchiveTextToHtml(cleanText);
+        const newBodyPlain = archiveHtmlToPlainText(newBodyHtml);
+        const newHead = (cand.headline || '').trim();
+        const newAuthor = (cand.author || '').trim();
+
+        const beforeCmp = normForDiffCmp(studyArt.body);
+        const afterCmp = normForDiffCmp(newBodyPlain);
+        const headDiff = normForDiffCmp(studyArt.headline) !== normForDiffCmp(newHead);
+        const changed = (beforeCmp !== afterCmp) || headDiff;
+        if (changed) anyDiff = true;
+
+        matches.push({
+          artIndex: i,
+          changed,
+          beforeFull: studyArt.full,
+          afterFull: [newHead, newAuthor, newBodyPlain].filter(Boolean).join('\n'),
+          newHeadline: newHead,
+          newRubric: '',
+          newAuthor,
+          newBodyHtml,
+          archiveRef: `«Опаринская искра» ${firstRef.year}/${firstRef.issue}, с. ${cand._pageNum} (#${cand._idx})`,
+        });
+      });
+
+      return {
+        cardId, code, citation, group, studyVerified, archiveManual: anyManual,
+        status: !matches.length ? 'unmatched' : (anyDiff ? 'changed' : 'same'),
+        matches,
+      };
+    }
+
+    return { cardId, code, citation, group, studyVerified, archiveManual: false, status: 'unlinked', matches: [] };
+  }
+
+  function renderSyncResults() {
+    const showOcr = elChkSyncShowOcr.checked;
+    const manualChanged = syncResults.filter(r => r.status === 'changed' && r.archiveManual);
+    const ocrChanged = syncResults.filter(r => r.status === 'changed' && !r.archiveManual);
+    const sameCount = syncResults.filter(r => r.status === 'same').length;
+    const errCount = syncResults.filter(r => r.status === 'error' || r.status === 'unmatched').length;
+
+    elSyncSummaryBar.innerHTML = `
+      <span>Проверено карточек: <b>${syncResults.length}</b></span>
+      <span class="sync-pill manual">Ручных правок с отличиями: ${manualChanged.length}</span>
+      <span class="sync-pill ocr">Отличий от авто-OCR: ${ocrChanged.length}</span>
+      <span>Совпадают: <b>${sameCount}</b></span>
+      ${errCount ? `<span class="sync-pill warn">Не удалось сопоставить: ${errCount}</span>` : ''}
+    `;
+
+    const visible = showOcr ? [...manualChanged, ...ocrChanged] : manualChanged;
+    if (!visible.length) {
+      elSyncBody.innerHTML = manualChanged.length === 0 && ocrChanged.length > 0
+        ? `<p style="color:var(--muted);margin:10px 0">Полос с <b>ручными правками</b> (отличающихся от статьи) сейчас нет. Есть ${ocrChanged.length} отличий от невыверенного авто-OCR — включите флажок <b>«Показывать также отличия от авто-OCR»</b> выше, если хотите их просмотреть.</p>`
+        : `<p style="color:var(--muted);margin:10px 0">Все встроенные тексты источников совпадают с архивами.</p>`;
+    } else {
+      elSyncBody.innerHTML = visible.map(r => {
+        const checked = syncSelectedIds.has(r.cardId) ? 'checked' : '';
+        const srcBadge = r.archiveManual
+          ? `<span class="sync-pill manual">✓ Ручная правка в архиве</span>`
+          : `<span class="sync-pill ocr">Авто-OCR в архиве</span>`;
+        const warnBadge = (!r.archiveManual && r.studyVerified)
+          ? `<span class="sync-pill warn">⚠ В статье уже «выверено по скану»</span>`
+          : '';
+        const diffsHtml = r.matches.filter(m => m.changed).map(m => {
+          const pair = buildWordDiffPair(m.beforeFull, m.afterFull);
+          return `
+            <div class="sync-subhead">Сопоставлено: <b>${escHtml(m.archiveRef)}</b></div>
+            <div class="diff-cols">
+              <div class="diff-before">${pair.beforeHtml}</div>
+              <div class="diff-after">${pair.afterHtml}</div>
+            </div>
+          `;
+        }).join('');
+        return `
+          <div class="sync-card">
+            <div class="sync-card-head">
+              <label>
+                <input type="checkbox" class="chk-sync-item" data-card-id="${escHtml(r.cardId)}" ${checked}>
+                <span>[${escHtml(r.code)}]</span>
+              </label>
+              <span style="flex:1;min-width:180px">${escHtml(r.citation.slice(0, 110))}</span>
+              ${srcBadge}
+              ${warnBadge}
+            </div>
+            ${diffsHtml}
+          </div>
+        `;
+      }).join('');
+
+      elSyncBody.querySelectorAll('.chk-sync-item').forEach(chk => {
+        chk.onchange = () => {
+          if (chk.checked) syncSelectedIds.add(chk.dataset.cardId);
+          else syncSelectedIds.delete(chk.dataset.cardId);
+          updateSyncApplyBtn();
+        };
+      });
+    }
+    updateSyncApplyBtn();
+  }
+
+  function updateSyncApplyBtn() {
+    elBtnSyncApply.textContent = `Применить выбранные (${syncSelectedIds.size})`;
+    elBtnSyncApply.disabled = syncSelectedIds.size === 0;
+  }
+
+  async function runSourceSyncCheck() {
+    elSyncModal.classList.add('open');
+    elSyncBody.innerHTML = '<p style="color:var(--muted);margin:10px 0">Загружаю актуальные тексты из архива и «Опаринской искры»…</p>';
+    elBtnSyncApply.disabled = true;
+    syncResults = [];
+    syncSelectedIds.clear();
+
+    const curHtml = getFinalHtml();
+    const doc = parseCleanDoc(curHtml);
+    const cards = Array.from(doc.querySelectorAll('details.source-card[id]'));
+    if (!cards.length) {
+      elSyncSummaryBar.innerHTML = '<span>В этом обзоре нет встроенных карточек <code>details.source-card</code>.</span>';
+      elSyncBody.innerHTML = '';
+      return;
+    }
+
+    const cacheMap = new Map();
+    let done = 0;
+    const results = new Array(cards.length);
+    const CONCURRENCY = 6;
+    let cursor = 0;
+
+    async function worker() {
+      while (cursor < cards.length) {
+        const idx = cursor++;
+        results[idx] = await checkOneSourceCard(cards[idx], cacheMap);
+        done++;
+        elSyncSummaryBar.innerHTML = `<span>Проверяю источники: <b>${done} / ${cards.length}</b>…</span>`;
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, cards.length) }, worker));
+
+    syncResults = results;
+    // По умолчанию отмечаем ТОЛЬКО источники, где в архиве есть ручная правка и текст отличается
+    const manualChanged = syncResults.filter(r => r.status === 'changed' && r.archiveManual);
+    manualChanged.forEach(r => syncSelectedIds.add(r.cardId));
+    // Если ручных правок нет, но есть OCR-отличия — сразу покажем их (не отмечая)
+    elChkSyncShowOcr.checked = (manualChanged.length === 0);
+    renderSyncResults();
+  }
+
+  function applySelectedSourceUpdates() {
+    if (!syncSelectedIds.size) return;
+    // Фиксируем текущие правки и применяем выбранные обновления на чистом DOM
+    const baseHtml = getFinalHtml();
+    const doc = parseCleanDoc(baseHtml);
+    const upgradeBadge = elChkSyncUpgradeBadge.checked;
+    let appliedCount = 0;
+
+    for (const r of syncResults) {
+      if (!syncSelectedIds.has(r.cardId)) continue;
+      const cardEl = doc.getElementById(r.cardId);
+      if (!cardEl) continue;
+      const artEls = Array.from(cardEl.querySelectorAll('.source-articles > article.newspaper-article'));
+      let cardChanged = false;
+
+      for (const m of r.matches) {
+        if (!m.changed) continue;
+        const artEl = artEls[m.artIndex];
+        if (!artEl) continue;
+
+        if (m.newHeadline) {
+          let hEl = artEl.querySelector('.art-headline');
+          if (!hEl) {
+            hEl = doc.createElement('h4');
+            hEl.className = 'art-headline';
+            artEl.prepend(hEl);
+          }
+          hEl.textContent = m.newHeadline;
+        }
+        if (m.newRubric) {
+          let rEl = artEl.querySelector('.art-rubric');
+          if (!rEl) {
+            rEl = doc.createElement('div');
+            rEl.className = 'art-rubric';
+            artEl.prepend(rEl);
+          }
+          rEl.textContent = m.newRubric;
+        }
+        if (m.newAuthor) {
+          let byEl = artEl.querySelector('.art-byline');
+          if (!byEl) {
+            byEl = doc.createElement('div');
+            byEl.className = 'art-byline';
+            const hEl = artEl.querySelector('.art-headline');
+            if (hEl && hEl.nextSibling) artEl.insertBefore(byEl, hEl.nextSibling);
+            else artEl.appendChild(byEl);
+          }
+          byEl.textContent = m.newAuthor;
+        }
+        let txtEl = artEl.querySelector('.newspaper-text');
+        if (!txtEl) {
+          txtEl = doc.createElement('div');
+          txtEl.className = 'newspaper-text';
+          artEl.appendChild(txtEl);
+        }
+        txtEl.innerHTML = m.newBodyHtml;
+        cardChanged = true;
+      }
+
+      if (cardChanged) {
+        // Обновляем счётчик знаков в шапке карточки
+        const sizeEl = cardEl.querySelector('.src-size');
+        const articlesBox = cardEl.querySelector('.source-articles');
+        if (sizeEl && articlesBox) {
+          const chars = (articlesBox.textContent || '').replace(/\s+/g, ' ').trim().length;
+          sizeEl.textContent = chars.toLocaleString('ru-RU') + ' зн.';
+        }
+        // По желанию повышаем бейдж авто-OCR -> выверено по скану для полос с manual_edited
+        if (upgradeBadge && r.archiveManual) {
+          const ocrBadge = cardEl.querySelector('.badge-ocr');
+          if (ocrBadge) {
+            ocrBadge.className = 'badge-verified';
+            ocrBadge.title = 'Полный текст и границы статьи выверены по оригинальному скану полосы';
+            ocrBadge.textContent = 'выверено по скану';
+          }
+        }
+        appliedCount++;
+      }
+    }
+
+    if (appliedCount > 0) {
+      workingHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+      pendingEdits.clear();
+      htmlModifiedExternally = true;
+      elSyncModal.classList.remove('open');
+      if (editorMode === 'visual') mountVisualEditor();
+      else { elCodeTextarea.value = foldBase64(workingHtml); updateCodePreview(); }
+      refreshBadges();
+      setStatus(`Обновлено источников: ${appliedCount} — нажмите «💾 Сохранить в GitHub»`, 'dirty');
+    }
+  }
+
+  document.getElementById('btnSyncSources').onclick = runSourceSyncCheck;
+  document.getElementById('btnSyncRescan').onclick = runSourceSyncCheck;
+  document.getElementById('btnSyncClose').onclick = () => elSyncModal.classList.remove('open');
+  document.getElementById('btnSyncApply').onclick = applySelectedSourceUpdates;
+  elChkSyncShowOcr.onchange = renderSyncResults;
+  document.getElementById('btnSyncSelectManual').onclick = () => {
+    syncSelectedIds.clear();
+    syncResults.filter(r => r.status === 'changed' && r.archiveManual).forEach(r => syncSelectedIds.add(r.cardId));
+    renderSyncResults();
+  };
+  document.getElementById('btnSyncSelectNone').onclick = () => {
+    syncSelectedIds.clear();
+    renderSyncResults();
+  };
 
   // ---- События UI ----
   elSelStudy.onchange = () => loadStudy(parseInt(elSelStudy.value, 10));
