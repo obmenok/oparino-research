@@ -305,7 +305,7 @@
 
       <div class="meta-note">
         <b>Как работает безопасный режим:</b><br>
-        Кликните по любому абзацу, заголовку или ячейке таблицы и правьте текст как в документе. Ссылки-бейджи <b>А5 / Б6 / Л5</b> защищены от случайного удаления. Графики, скрипты и оглавление не затрагиваются.
+        Кликните по любому абзацу, заголовку или ячейке таблицы и правьте текст как в документе. <b>Клик по любой ссылке</b> (включая бейджи <b>А5 / Б6 / Л5</b> и ссылки на сканы при включённом флажке «Первоисточники») открывает окно правки адреса и текста; <b>Ctrl+клик</b> — переход по ссылке. Графики, скрипты и оглавление не затрагиваются.
       </div>
     </div>
   </aside>
@@ -351,6 +351,46 @@
     <div class="modal-actions">
       <button class="btn-tool" id="btnNewCancel" type="button">Отмена</button>
       <button class="btn-primary" id="btnNewCreate" type="button">Создать и открыть в редакторе</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модалка редактирования и вставки ссылок -->
+<div class="modal-bg" id="linkModal">
+  <div class="modal-box">
+    <h3 id="linkModalTitle">Редактирование ссылки</h3>
+    <div style="display:flex;gap:6px;margin-bottom:12px" id="linkTypeTabs">
+      <button class="btn-tool active" id="btnLinkTabUrl" type="button">Обычная ссылка (URL)</button>
+      <button class="btn-tool" id="btnLinkTabCite" type="button">Источник обзора (А / Б / Л)</button>
+    </div>
+
+    <div id="linkUrlFields">
+      <label class="field-lbl" for="lText">Текст ссылки</label>
+      <input type="text" id="lText" placeholder="Например: «Опаринская искра» или Открыть лист в архиве ↗">
+      <label class="field-lbl" for="lHref">Адрес (URL или якорь)</label>
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:10px">
+        <input type="text" id="lHref" placeholder="https://... или ../sheet.html?id=...&art=1" style="margin-bottom:0;flex:1">
+        <a class="btn-tool" id="lTestOpen" href="#" target="_blank" rel="noopener" style="text-decoration:none" title="Проверить ссылку в новой вкладке">Открыть ↗</a>
+      </div>
+      <label class="field-lbl" for="lTitle">Всплывающая подсказка (title, необязательно)</label>
+      <input type="text" id="lTitle" placeholder="Текст при наведении мыши">
+      <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
+        <input type="checkbox" id="lBlank"> Открывать в новой вкладке (<code>target="_blank"</code>)
+      </label>
+    </div>
+
+    <div id="linkCiteFields" style="display:none">
+      <label class="field-lbl" for="lCiteFilter">Поиск источника в разделах 8 и 9</label>
+      <input type="text" id="lCiteFilter" placeholder="Фильтр по коду (А5, Б6, Л5), дате или названию…">
+      <label class="field-lbl" for="lCiteSelect">Выберите источник</label>
+      <select id="lCiteSelect" size="7" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:5px;background:var(--bg);color:var(--text);font-size:12.5px;margin-bottom:8px"></select>
+      <div class="meta-note">Вставится или обновится защищённый бейдж вида <b>А5 / Б6 / Л5</b> с автоматической подсказкой и переходом.</div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-tool" id="btnLinkRemove" type="button" style="margin-right:auto;color:#b02a37">Убрать ссылку</button>
+      <button class="btn-tool" id="btnLinkCancel" type="button">Отмена</button>
+      <button class="btn-primary" id="btnLinkApply" type="button">Применить</button>
     </div>
   </div>
 </div>
@@ -478,6 +518,7 @@
 
   const SOURCE_SELECTOR = [
     '.source-card .src-citation',
+    '.source-card .meta-links',
     '.source-card .art-rubric',
     '.source-card .art-headline',
     '.source-card .art-byline',
@@ -488,7 +529,10 @@
 
   function isExcludedElement(el) {
     if (!el || el.nodeType !== 1) return true;
-    if (el.closest('nav.archive-site-nav, aside.toc-sidebar, svg, script, style, button, .source-controls, .source-meta-bar, .source-backrefs, .source-footer-actions, .floating-return, .doc-stats-strip, .lightbox')) {
+    if (el.closest('nav.archive-site-nav, aside.toc-sidebar, svg, script, style, button, .source-controls, .source-backrefs, .source-footer-actions, .floating-return, .doc-stats-strip, .lightbox')) {
+      return true;
+    }
+    if (el.closest('.source-meta-bar') && !el.matches('.meta-links') && !el.closest('.meta-links')) {
       return true;
     }
     if (el.querySelector('svg, img, table, details, figure, iframe, canvas, script')) {
@@ -756,12 +800,21 @@ ${makeTopbarHtml(meta.file)}
         box-shadow: -4px 0 0 #1f7a3e;
         background-color: rgba(31, 122, 62, 0.045);
       }
+      [data-ra-editable="1"] a {
+        cursor: pointer;
+        text-decoration-style: dotted;
+      }
+      [data-ra-editable="1"] a:hover {
+        outline: 2px solid rgba(139, 38, 53, 0.55);
+        outline-offset: 1px;
+        border-radius: 3px;
+      }
       [data-ra-editable="1"] a.cite,
       [data-ra-editable="1"] a.lit-ref,
       [data-ra-editable="1"] .sample-badge-a,
       [data-ra-editable="1"] .sample-badge-b,
       [data-ra-editable="1"] .sample-badge-l {
-        cursor: not-allowed;
+        cursor: pointer;
         user-select: all;
       }
       nav.archive-site-nav { opacity: 0.72; }
@@ -836,22 +889,21 @@ ${makeTopbarHtml(meta.file)}
         if (tgt) tgt.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
-      // В редактируемом блоке обычный клик по ссылке не уводит со страницы (Ctrl+клик — открывает)
+      // В редактируемом блоке обычный клик по ссылке открывает окно правки ссылки (Ctrl+клик — переход)
       if (a.closest('[data-ra-editable="1"]')) {
+        e.preventDefault();
+        e.stopPropagation();
         if (e.ctrlKey || e.metaKey) {
           const href = a.getAttribute('href') || '';
           if (href.startsWith('#')) {
-            e.preventDefault();
             const tgt = idoc.querySelector(href);
             if (tgt) tgt.scrollIntoView({ behavior: 'smooth', block: 'center' });
           } else if (href) {
-            e.preventDefault();
             const resolved = href.startsWith('http') ? href : ('research/' + href);
             window.open(resolved, '_blank', 'noopener');
           }
         } else {
-          e.preventDefault();
-          e.stopPropagation();
+          openLinkEditorForAnchor(a);
         }
         return;
       }
@@ -913,13 +965,249 @@ ${makeTopbarHtml(meta.file)}
   document.getElementById('btnNbsp').onmousedown = (e) => e.preventDefault();
   document.getElementById('btnNbsp').onclick = () => insertTextInVisual('\u00A0');
 
-  document.getElementById('btnLink').onmousedown = (e) => e.preventDefault();
-  document.getElementById('btnLink').onclick = () => {
+  // ---- Модалка редактирования / вставки ссылок и бейджей источников ----
+  const elLinkModal = document.getElementById('linkModal');
+  const elLinkModalTitle = document.getElementById('linkModalTitle');
+  const elBtnLinkTabUrl = document.getElementById('btnLinkTabUrl');
+  const elBtnLinkTabCite = document.getElementById('btnLinkTabCite');
+  const elLinkUrlFields = document.getElementById('linkUrlFields');
+  const elLinkCiteFields = document.getElementById('linkCiteFields');
+  const elLText = document.getElementById('lText');
+  const elLHref = document.getElementById('lHref');
+  const elLTitle = document.getElementById('lTitle');
+  const elLBlank = document.getElementById('lBlank');
+  const elLTestOpen = document.getElementById('lTestOpen');
+  const elLCiteFilter = document.getElementById('lCiteFilter');
+  const elLCiteSelect = document.getElementById('lCiteSelect');
+  const elBtnLinkRemove = document.getElementById('btnLinkRemove');
+
+  let linkCtx = {
+    mode: 'url',        // 'url' | 'cite'
+    anchor: null,       // существующий <a> или null при вставке
+    block: null,        // родительский [data-ra-id]
+    savedRange: null,   // сохранённый Range при вставке новой ссылки
+    sources: [],        // [{ id, kind: 'src'|'lit', code, label }]
+  };
+
+  function collectDocumentSources(idoc) {
+    const out = [];
+    if (!idoc) return out;
+    idoc.querySelectorAll('details.source-card[id]').forEach(card => {
+      const code = (card.querySelector('.src-code')?.textContent || card.id).trim();
+      const cit = (card.querySelector('.src-citation')?.textContent || '').replace(/\s+/g, ' ').trim();
+      out.push({ id: card.id, kind: 'src', code, label: `[${code}] ${cit}` });
+    });
+    idoc.querySelectorAll('li.lit-item[id]').forEach(item => {
+      const code = (item.querySelector('.lit-code')?.textContent || item.id).trim();
+      const body = (item.querySelector('.lit-body')?.textContent || '').replace(/\s+/g, ' ').trim();
+      out.push({ id: item.id, kind: 'lit', code, label: `[${code}] ${body}` });
+    });
+    return out;
+  }
+
+  function renderCiteOptions(filterStr, selectedId) {
+    const q = (filterStr || '').trim().toLowerCase();
+    elLCiteSelect.innerHTML = '';
+    const list = q
+      ? linkCtx.sources.filter(s => s.label.toLowerCase().includes(q) || s.id.toLowerCase().includes(q))
+      : linkCtx.sources;
+    list.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = s.label.slice(0, 125);
+      if (s.id === selectedId) opt.selected = true;
+      elLCiteSelect.appendChild(opt);
+    });
+    if (!elLCiteSelect.value && elLCiteSelect.options.length) {
+      elLCiteSelect.options[0].selected = true;
+    }
+  }
+
+  function setLinkModalTab(tab) {
+    linkCtx.mode = tab;
+    elBtnLinkTabUrl.classList.toggle('active', tab === 'url');
+    elBtnLinkTabCite.classList.toggle('active', tab === 'cite');
+    elLinkUrlFields.style.display = tab === 'url' ? 'block' : 'none';
+    elLinkCiteFields.style.display = tab === 'cite' ? 'block' : 'none';
+  }
+
+  function updateLinkTestButton() {
+    const href = elLHref.value.trim();
+    if (!href || href.startsWith('#')) {
+      elLTestOpen.style.display = 'none';
+      return;
+    }
+    elLTestOpen.style.display = '';
+    elLTestOpen.href = /^(https?:|mailto:)/i.test(href) ? href : ('research/' + href);
+  }
+  elLHref.addEventListener('input', updateLinkTestButton);
+  elLCiteFilter.addEventListener('input', () => renderCiteOptions(elLCiteFilter.value, elLCiteSelect.value));
+  elBtnLinkTabUrl.onclick = () => setLinkModalTab('url');
+  elBtnLinkTabCite.onclick = () => setLinkModalTab('cite');
+
+  function openLinkEditorForAnchor(a) {
+    const idoc = elVisualFrame.contentDocument;
+    if (!idoc || !a) return;
+    const block = a.closest('[data-ra-id]');
+    if (!block) return;
+
+    linkCtx.anchor = a;
+    linkCtx.block = block;
+    linkCtx.savedRange = null;
+    linkCtx.sources = collectDocumentSources(idoc);
+
+    const isCite = a.classList.contains('cite') || a.classList.contains('lit-ref');
+    elLinkModalTitle.textContent = isCite ? 'Редактирование ссылки на источник' : 'Редактирование ссылки';
+    elBtnLinkTabCite.style.display = linkCtx.sources.length ? '' : 'none';
+    elBtnLinkRemove.style.display = '';
+    elBtnLinkRemove.textContent = isCite ? 'Удалить бейдж' : (a.closest('.meta-links') ? 'Удалить ссылку' : 'Убрать ссылку (оставить текст)');
+
+    elLText.value = (a.textContent || '').trim();
+    elLHref.value = a.getAttribute('href') || '';
+    elLTitle.value = a.getAttribute('title') || '';
+    elLBlank.checked = (a.getAttribute('target') || '') === '_blank';
+    updateLinkTestButton();
+
+    elLCiteFilter.value = '';
+    const curTargetId = a.dataset.src || a.dataset.lit || (a.getAttribute('href') || '').replace(/^#/, '');
+    renderCiteOptions('', curTargetId);
+    setLinkModalTab(isCite && linkCtx.sources.length ? 'cite' : 'url');
+
+    elLinkModal.classList.add('open');
+    (isCite ? elLCiteFilter : elLHref).focus();
+  }
+
+  function openLinkInserter() {
     const idoc = elVisualFrame.contentDocument;
     if (!idoc) return;
-    const url = prompt('Введите URL ссылки (например, ../sheet.html?id=... или https://...):', 'https://');
-    if (!url) return;
-    execVisualCmd('createLink', url.trim());
+    const sel = idoc.getSelection();
+    if (!sel || sel.rangeCount === 0) {
+      alert('Сначала поставьте курсор или выделите текст внутри редактируемого абзаца.');
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    const node = range.commonAncestorContainer.nodeType === 1
+      ? range.commonAncestorContainer
+      : range.commonAncestorContainer.parentElement;
+    const existingA = node ? node.closest('a') : null;
+    if (existingA && existingA.closest('[data-ra-editable="1"]')) {
+      openLinkEditorForAnchor(existingA);
+      return;
+    }
+    const block = node ? node.closest('[data-ra-editable="1"]') : null;
+    if (!block) {
+      alert('Сначала кликните внутрь редактируемого абзаца, заголовка или ячейки таблицы.');
+      return;
+    }
+
+    linkCtx.anchor = null;
+    linkCtx.block = block;
+    linkCtx.savedRange = range.cloneRange();
+    linkCtx.sources = collectDocumentSources(idoc);
+
+    elLinkModalTitle.textContent = 'Вставить ссылку';
+    elBtnLinkTabCite.style.display = linkCtx.sources.length ? '' : 'none';
+    elBtnLinkRemove.style.display = 'none';
+
+    elLText.value = sel.toString().trim();
+    elLHref.value = '';
+    elLTitle.value = '';
+    elLBlank.checked = true;
+    updateLinkTestButton();
+
+    elLCiteFilter.value = '';
+    renderCiteOptions('', '');
+    setLinkModalTab('url');
+
+    elLinkModal.classList.add('open');
+    elLHref.focus();
+  }
+
+  function buildCiteAnchorElement(idoc, srcObj) {
+    const a = idoc.createElement('a');
+    a.href = '#' + srcObj.id;
+    a.setAttribute('contenteditable', 'false');
+    const span = idoc.createElement('span');
+    span.textContent = srcObj.code;
+    if (srcObj.kind === 'lit') {
+      a.className = 'lit-ref lit-pill-only';
+      a.dataset.lit = srcObj.id;
+      a.title = `Перейти к внешнему источнику [${srcObj.code}] в разделе 9`;
+      span.className = 'lit-tag lit-tag-inline';
+    } else {
+      a.className = 'cite cite-pill-only';
+      a.dataset.src = srcObj.id;
+      a.title = `Открыть газетный первоисточник ${srcObj.label}`;
+      span.className = 'cite-tag cite-tag-inline';
+    }
+    a.appendChild(span);
+    return a;
+  }
+
+  document.getElementById('btnLink').onmousedown = (e) => e.preventDefault();
+  document.getElementById('btnLink').onclick = openLinkInserter;
+  document.getElementById('btnLinkCancel').onclick = () => elLinkModal.classList.remove('open');
+
+  elBtnLinkRemove.onclick = () => {
+    const idoc = elVisualFrame.contentDocument;
+    if (!idoc || !linkCtx.anchor || !linkCtx.block) return;
+    const a = linkCtx.anchor;
+    const isCite = a.classList.contains('cite') || a.classList.contains('lit-ref') || Boolean(a.closest('.meta-links'));
+    if (isCite) {
+      a.remove();
+    } else {
+      a.replaceWith(idoc.createTextNode(a.textContent || ''));
+    }
+    linkCtx.block.normalize();
+    linkCtx.block.dispatchEvent(new Event('input', { bubbles: true }));
+    elLinkModal.classList.remove('open');
+  };
+
+  document.getElementById('btnLinkApply').onclick = () => {
+    const idoc = elVisualFrame.contentDocument;
+    if (!idoc || !linkCtx.block) return;
+
+    if (linkCtx.mode === 'cite') {
+      const pickedId = elLCiteSelect.value;
+      const srcObj = linkCtx.sources.find(s => s.id === pickedId);
+      if (!srcObj) { alert('Выберите источник из списка.'); return; }
+      const newA = buildCiteAnchorElement(idoc, srcObj);
+      if (linkCtx.anchor) {
+        linkCtx.anchor.replaceWith(newA);
+      } else if (linkCtx.savedRange) {
+        linkCtx.savedRange.deleteContents();
+        linkCtx.savedRange.insertNode(newA);
+      }
+    } else {
+      const href = elLHref.value.trim();
+      const text = elLText.value.trim();
+      if (!href) { alert('Укажите адрес ссылки (URL или якорь #...).'); return; }
+      const title = elLTitle.value.trim();
+      const blank = elLBlank.checked;
+
+      if (linkCtx.anchor) {
+        const a = linkCtx.anchor;
+        a.setAttribute('href', href);
+        if (text && !a.classList.contains('cite') && !a.classList.contains('lit-ref')) {
+          a.textContent = text;
+        }
+        if (title) a.setAttribute('title', title);
+        else a.removeAttribute('title');
+        if (blank) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); }
+        else { a.removeAttribute('target'); a.removeAttribute('rel'); }
+      } else if (linkCtx.savedRange) {
+        const a = idoc.createElement('a');
+        a.setAttribute('href', href);
+        a.textContent = text || href;
+        if (title) a.setAttribute('title', title);
+        if (blank) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); }
+        linkCtx.savedRange.deleteContents();
+        linkCtx.savedRange.insertNode(a);
+      }
+    }
+
+    linkCtx.block.dispatchEvent(new Event('input', { bubbles: true }));
+    elLinkModal.classList.remove('open');
   };
 
   // ---- Переключение режимов: Визуальный <-> HTML-код ----
