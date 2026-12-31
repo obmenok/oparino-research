@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="12" fill="#245c3c"/>
+  <rect x="4" y="4" width="56" height="56" rx="9" fill="none" stroke="#e8dfc8" stroke-opacity="0.45" stroke-width="1.6"/>
+  <rect x="14" y="50" width="36" height="3.2" rx="1.6" fill="#e0c27b"/>
+  <text x="32" y="43" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="38" fill="#faf8f2">О</text>
+</svg>

@@ -91,6 +91,10 @@ def render_research_index(site_root: Path, published: list[dict[str, Any]]) -> N
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Аналитические разборы — Опаринский край в прессе</title>
   <meta name="description" content="Тематические историко-экономические исследования по материалам внешней прессы (Яндекс Архив, 1895–2023) и районной газеты «Опаринская искра» (1941–1959).">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="icon" href="../favicon-120x120.png" type="image/png" sizes="120x120">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="stylesheet" href="../assets/archive.css">
 </head>
 <body>
@@ -299,6 +303,10 @@ def render_static_seo_pages(site_root: Path, sheet_docs: list[dict[str, Any]]) -
   <meta property="og:title" content="{html.escape(page_title)}">
   <meta property="og:description" content="{html.escape(meta_desc)}">
   <meta property="og:url" content="{html.escape(canonical_url)}">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="icon" href="../favicon-120x120.png" type="image/png" sizes="120x120">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="stylesheet" href="../assets/archive.css">
   <script type="application/ld+json">{ld_json}</script>
 </head>
@@ -399,6 +407,10 @@ def render_static_seo_pages(site_root: Path, sheet_docs: list[dict[str, Any]]) -
   <title>Полный хронологический указатель полос (1895–2000) — Опаринский край в прессе</title>
   <meta name="description" content="Хронологический указатель всех {len(sheet_docs)} оцифрованных и расшифрованных газетных полос архива «Опаринский край в прессе».">
   <link rel="canonical" href="{SITE_PUBLIC_BASE}/s/index.html">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="../favicon.ico" sizes="any">
+  <link rel="icon" href="../favicon-120x120.png" type="image/png" sizes="120x120">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="stylesheet" href="../assets/archive.css">
   <style>
     .idx-list section {{ background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 14px 18px; margin-bottom: 14px; }}
