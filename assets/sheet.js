@@ -1,7 +1,10 @@
 (async function() {
   const qs = new URLSearchParams(location.search);
-  const scanId = qs.get('id') || '';
-  const focusArt = parseInt(qs.get('art') || '0', 10);
+  const isStatic = Boolean(window.STATIC_SHEET_ID);
+  const base = window.STATIC_BASE || '';
+  const scanId = window.STATIC_SHEET_ID || qs.get('id') || '';
+  const hashArtMatch = (location.hash || '').match(/^(?:#card-a|#art-)(\d+)$/);
+  const focusArt = parseInt(qs.get('art') || (hashArtMatch ? hashArtMatch[1] : '0'), 10);
   if (!scanId) {
     document.getElementById('sheet-title').textContent = 'Не указан идентификатор полосы';
     return;
@@ -9,15 +12,15 @@
 
   let data;
   try {
-    const resp = await fetch(`data/sheets/${encodeURIComponent(scanId.slice(0, 8))}.json`);
+    const resp = await fetch(`${base}data/sheets/${encodeURIComponent(scanId.slice(0, 8))}.json`);
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     data = await resp.json();
   } catch (e) {
-    document.getElementById('sheet-title').textContent = 'Полоса не найдена (' + scanId + ')';
+    if (!isStatic) document.getElementById('sheet-title').textContent = 'Полоса не найдена (' + scanId + ')';
     return;
   }
 
-  document.title = `${data.pub}, ${data.date_ru} — Опаринский край в прессе`;
+  if (!isStatic) document.title = `${data.pub}, ${data.date_ru} — Опаринский край в прессе`;
   document.getElementById('sheet-title').textContent = `${data.pub} · ${data.date_ru}${data.issue ? ' · ' + data.issue : ''}`;
   document.getElementById('sheet-sub').innerHTML = `
     <span>Страница ${data.page || '?'}</span>
@@ -25,16 +28,16 @@
     <span>Статус: ${data.articles.length ? 'выделено заметок: ' + data.articles.length : 'черновик OCR Яндекса'}${data.manual_edited ? ' · выверено вручную' : ''}</span>
   `;
   const navEdit = document.getElementById('nav-edit');
-  if (navEdit) navEdit.href = `admin.html#${encodeURIComponent(data.scan_id || scanId)}`;
+  if (navEdit) navEdit.href = `${base}admin.html#${encodeURIComponent(data.scan_id || scanId)}`;
 
   if (data.prev_id) {
     const a = document.getElementById('nav-prev');
-    a.href = `sheet.html?id=${encodeURIComponent(data.prev_id)}`;
+    a.href = isStatic ? `${encodeURIComponent(data.prev_id.slice(0, 8))}.html` : `sheet.html?id=${encodeURIComponent(data.prev_id)}`;
     a.style.display = '';
   }
   if (data.next_id) {
     const a = document.getElementById('nav-next');
-    a.href = `sheet.html?id=${encodeURIComponent(data.next_id)}`;
+    a.href = isStatic ? `${encodeURIComponent(data.next_id.slice(0, 8))}.html` : `sheet.html?id=${encodeURIComponent(data.next_id)}`;
     a.style.display = '';
   }
 
@@ -258,7 +261,7 @@
   });
 
   // Автофокус на выбранную заметку или первое попадание после загрузки скана
-  img.onload = () => {
+  const runInitialFocus = () => {
     if (focusArt && bboxByKey['a' + focusArt]) {
       locateBbox(bboxByKey['a' + focusArt], 'a' + focusArt);
     } else if (data.articles && data.articles.length && bboxByKey['a' + data.articles[0].idx]) {
@@ -267,4 +270,6 @@
       locateBbox(bboxByKey['y0'], 'y0');
     }
   };
+  img.onload = runInitialFocus;
+  if (img.complete && img.naturalWidth > 0) runInitialFocus();
 })();

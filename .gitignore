@@ -1,5 +1,7 @@
 # Локальные WebP-вырезки хостятся на Hugging Face Dataset (obmenok/oparino-research)
 clips/
+# Статические SEO-страницы полос s/*.html пересобираются автоматически в GitHub Actions (rebuild_catalog.py)
+s/
 __pycache__/
 *.pyc
 .DS_Store

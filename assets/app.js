@@ -218,7 +218,7 @@
       const rubric = a.rubric ? `<div class="card-rubric">${highlightText(a.rubric, state.q)}</div>` : '';
       const tags = (a.topics || []).map(t => `<span class="tag-chip">#${escHtml(t)}</span>`).join('');
       const bodyTxt = a.summary || a.excerpt || '';
-      return `<a class="feed-card is-extracted ${a.clip ? '' : 'no-thumb'}" href="sheet.html?id=${encodeURIComponent(a.scan_id)}&art=${a.idx}">
+      return `<a class="feed-card is-extracted ${a.clip ? '' : 'no-thumb'}" href="s/${encodeURIComponent(a.scan_id.slice(0, 8))}.html?art=${a.idx}">
         ${thumb}
         <div>
           <div class="card-top">
@@ -277,7 +277,7 @@
       const title = hasExt && s.headlines && s.headlines.length
         ? s.headlines.join(' · ')
         : `${s.pub}, ${s.date_ru}${s.issue ? ', ' + s.issue : ''}, с. ${s.page || '?'}`;
-      return `<a class="feed-card ${hasExt ? 'is-extracted' : ''} ${s.thumb_clip ? '' : 'no-thumb'}" href="sheet.html?id=${encodeURIComponent(s.scan_id)}">
+      return `<a class="feed-card ${hasExt ? 'is-extracted' : ''} ${s.thumb_clip ? '' : 'no-thumb'}" href="s/${encodeURIComponent(s.scan_id.slice(0, 8))}.html">
         ${thumb}
         <div>
           <div class="card-top">
