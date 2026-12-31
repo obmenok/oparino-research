@@ -756,6 +756,7 @@
       'title="Открыть полосу с выделенной заметкой в архиве">Открыть лист в архиве ↗</a>'
     );
     s = s.replaceAll('Локальный лист (:8090) ↗', 'Открыть лист в архиве ↗');
+    s = s.replaceAll('Локальный просмотр ↗', 'Открыть лист в архиве ↗');
     if (!s.includes('archive-site-nav')) {
       if (s.includes('</style>')) {
         s = s.replace('</style>', RESEARCH_TOPBAR_CSS + '\n</style>');
